@@ -223,8 +223,8 @@
     { id: 'insights', name: 'Insights', src: 'shot-insights.webp', alt: 'HuhbyteAI insights with views per day, followers by channel and top posts' },
   ], 'compose', (t) => { const i = $('#screen-img'); i.src = IMG + t.src; i.alt = t.alt; });
   const INST = [
-    { id: 'docker', name: 'Docker', code: 'git clone https://github.com/dataanalystram/Openbuffer\ncd Openbuffer\ndocker compose up -d' },
-    { id: 'py', name: 'Python 3.10+', code: 'git clone https://github.com/dataanalystram/Openbuffer\ncd Openbuffer\npython -m venv .venv && . .venv/bin/activate\npip install -r requirements.txt\npython -m huhqueue serve' },
+    { id: 'docker', name: 'Docker', code: 'git clone https://github.com/dataanalystram/HuhbyteAI\ncd HuhbyteAI\ndocker compose up -d' },
+    { id: 'py', name: 'Python 3.10+', code: 'git clone https://github.com/dataanalystram/HuhbyteAI\ncd HuhbyteAI\npython -m venv .venv && . .venv/bin/activate\npip install -r requirements.txt\npython -m huhqueue serve' },
   ];
   let inst = INST[0];
   tabs('#inst-tabs', INST, 'docker', (t) => { inst = t; $('#inst-code').textContent = t.code; $('#inst-copy').textContent = 'Copy commands'; });

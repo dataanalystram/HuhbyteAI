@@ -7,7 +7,7 @@ import { useStore } from '../store'
 import { Badge, Button, Card, ChannelAvatar, Field, fmt, Input, NETWORKS, NetIcon, Textarea, useToast } from '../ui'
 import { AppKeys, CopyText } from '../components/AppKeys'
 
-export const GUIDE = 'https://github.com/dataanalystram/Openbuffer/blob/main/docs/CONNECT_INTEGRATIONS.md'
+export const GUIDE = 'https://github.com/dataanalystram/HuhbyteAI/blob/main/docs/CONNECT_INTEGRATIONS.md'
 const GUIDE_ANCHOR = { linkedin: '#1-linkedin-personal-profile', linkedin_page: '#2-linkedin-company-pages', instagram: '#3-instagram-and-facebook-meta',
   youtube: '#4-youtube', x: '#5-x-twitter', tiktok: '#6-tiktok' }
 

@@ -835,7 +835,7 @@ def parse_feed(xml_text: str) -> dict:
 def fetch_feed(core, url: str) -> dict:
     import httpx
     try:
-        r = core.http.get(url, headers={"User-Agent": "HuhQueue RSS (+https://github.com/dataanalystram/Openbuffer)"})
+        r = core.http.get(url, headers={"User-Agent": "HuhQueue RSS (+https://github.com/dataanalystram/HuhbyteAI)"})
     except httpx.HTTPError as e:
         raise GrowthError(f"Could not fetch the feed: {e}") from e
     if r.status_code >= 400:

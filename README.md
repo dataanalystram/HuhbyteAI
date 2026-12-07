@@ -44,7 +44,7 @@ Welcome to the HuhByte family. If you like it:
 
 - **Follow** [huhbyte.ai on Instagram](https://www.instagram.com/huhbyte.ai/).
 - **Connect** on LinkedIn with [Ram](https://www.linkedin.com/in/ramprasad26/) and [Laxman](https://www.linkedin.com/in/laxmanprasadsomaraju/).
-- **Star** this repo, and [open an issue](https://github.com/dataanalystram/Openbuffer/issues) to tell us what you want or what broke.
+- **Star** this repo, and [open an issue](https://github.com/dataanalystram/HuhbyteAI/issues) to tell us what you want or what broke.
 - **Join** the [cloud waitlist](https://huhbyteai.com/#waitlist).
 
 ## Quick start
@@ -52,11 +52,11 @@ Welcome to the HuhByte family. If you like it:
 One command, either way:
 
 ```bash
-git clone https://github.com/dataanalystram/Openbuffer && cd Openbuffer && docker compose up -d --build
+git clone https://github.com/dataanalystram/HuhbyteAI && cd HuhbyteAI && docker compose up -d --build
 ```
 
 ```bash
-git clone https://github.com/dataanalystram/Openbuffer && cd Openbuffer && make run
+git clone https://github.com/dataanalystram/HuhbyteAI && cd HuhbyteAI && make run
 ```
 
 `make run` needs Python 3.10+ (no Node: the built UI is committed). It creates `.venv`, installs, copies `.env.example`

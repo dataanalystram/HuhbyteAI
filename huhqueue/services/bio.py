@@ -981,7 +981,7 @@ def _render(core, s, p: BioPage, preview: bool = False, flash: str = "", base: s
                  f'<a href="https://www.linkedin.com/sharing/share-offsite/?url={quote(url)}" rel="noopener" target="_blank">LinkedIn</a>'
                  f'<a href="https://wa.me/?text={quote(url)}" rel="noopener" target="_blank">WhatsApp</a>'
                  f'<a href="mailto:?subject={quote(d["title"])}&amp;body={quote(url)}">Email</a></nav>')
-    footer = "" if st.get("hide_branding") else '<footer>Made with HuhQueue · <a href="https://github.com/dataanalystram/Openbuffer">open source</a></footer>'
+    footer = "" if st.get("hide_branding") else '<footer>Made with HuhQueue · <a href="https://github.com/dataanalystram/HuhbyteAI">open source</a></footer>'
     title = st.get("seo_title") or d["title"]
     desc = st.get("seo_description") or d["bio"][:160]
     og_img = st.get("og_image") or d["avatar_url"]

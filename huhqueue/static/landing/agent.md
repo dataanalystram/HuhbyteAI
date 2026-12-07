@@ -1,7 +1,7 @@
 # HuhbyteAI
 Free, open source, self-hosted social media scheduler, link in bio and inbox. Every button is also an API, an MCP tool and a terminal command, so any agent can run all of it. MIT licensed. No paid tier.
 Networks: Instagram, YouTube, TikTok, X, LinkedIn.
-Code: https://github.com/dataanalystram/Openbuffer
+Code: https://github.com/dataanalystram/HuhbyteAI
 Run it: docker compose up -d   or   python -m huhqueue serve   (then open localhost:8787, add your own developer keys per network)
 
 ## Headless
@@ -50,4 +50,4 @@ Note from the maker: I love every social app I use. Each one does its job well. 
 We are twins. LinkedIn (maker): https://www.linkedin.com/in/ramprasad26/  LinkedIn (twin and cofounder): https://www.linkedin.com/in/laxmanprasadsomaraju/
 
 ## Our story
-We are twins, new to social media. We started the huhbyte.ai Instagram channel, a faceless channel (https://www.instagram.com/huhbyte.ai/). We had never edited videos and editing was the hard part, so we built HuhQueue Studio to automate video editing. HuhbyteAI is our open source Buffer alternative, so nobody has to pay to schedule. We still have no followers, maybe we are doing it wrong, so we let an agent handle it. If you like it: follow https://www.instagram.com/huhbyte.ai/, star https://github.com/dataanalystram/Openbuffer on GitHub, and tell us what you like. Welcome to the HuhByte family. Love you all.
+We are twins, new to social media. We started the huhbyte.ai Instagram channel, a faceless channel (https://www.instagram.com/huhbyte.ai/). We had never edited videos and editing was the hard part, so we built HuhQueue Studio to automate video editing. HuhbyteAI is our open source Buffer alternative, so nobody has to pay to schedule. We still have no followers, maybe we are doing it wrong, so we let an agent handle it. If you like it: follow https://www.instagram.com/huhbyte.ai/, star https://github.com/dataanalystram/HuhbyteAI on GitHub, and tell us what you like. Welcome to the HuhByte family. Love you all.
