@@ -43,6 +43,25 @@ def test_03_prev_next(page, server):
     page.get_by_role("heading", level=1, name=userdocs.PAGES[0][1]).wait_for()
 
 
+def test_04_no_markdown_left_and_json_parses(page, server):
+    import json
+    import re
+    for slug, _, _ in userdocs.PAGES:
+        goto(page, server, f"/docs/{slug}")
+        T(page, "docs-article").wait_for()
+        art = T(page, "docs-article")
+        text = art.evaluate("a => { const c = a.cloneNode(true); c.querySelectorAll('pre,code').forEach(e => e.remove()); return c.innerText }")
+        assert "```" not in text and "`" not in text, (slug, "backticks", text[:200])
+        assert not re.search(r"(?m)^\s*#{1,6} \S", text), (slug, "raw heading")
+        assert not re.search(r"(?m)^> \S", text), (slug, "raw quote")
+        if slug == "mcp":
+            codes = art.locator("pre code").all_inner_texts()
+            configs = [c for c in codes if c.strip().startswith("{")]
+            assert len(configs) >= 2
+            for c in configs:
+                assert "huhbyteai" in json.loads(c)["mcpServers"]
+
+
 def test_99_no_console_or_javascript_errors(page):
     assert page.errors == [], page.errors
     assert page.console_errors == [], page.console_errors

@@ -4,7 +4,18 @@ Networks: Instagram, YouTube, TikTok, X, LinkedIn.
 Code: https://github.com/dataanalystram/HuhbyteAI
 Product Hunt: https://www.producthunt.com/products/huhbyteai
 A free, open-source alternative to Buffer, Hootsuite, Later and Linktree that you host yourself.
-Run it: docker compose up -d   or   python -m huhqueue serve   (then open localhost:8787, add your own developer keys per network)
+Run it with Docker:
+  git clone https://github.com/dataanalystram/HuhbyteAI
+  cd HuhbyteAI
+  docker compose up -d
+Or with Python 3.10+:
+  git clone https://github.com/dataanalystram/HuhbyteAI
+  cd HuhbyteAI
+  python -m venv .venv && . .venv/bin/activate
+  pip install -r requirements.txt
+  python -m huhqueue serve
+Then open http://localhost:8787 and add your own developer keys per network (connect guide: https://huhbyteai.com/docs/connect-integrations).
+Read-only demo with sample data (composer, queue, calendar, bio page): https://huhbyteai.com/demo
 
 ## Headless
 - 225 MCP tools and 233 API actions, all generated from one action registry.
@@ -21,7 +32,7 @@ Community: comment inbox, mentions, saved replies, AI reply suggestions, comment
 Insights: custom date ranges, compare with previous period, best times to post, audience and demographics, story numbers saved before they expire, Reels and hashtag stats, CSV export, branded PDF reports by email.
 Team: six roles, access per channel, approvals, post notes and @mentions, invites, two-factor sign-in, audit log, notifications.
 Teams and enterprises (self-hosting for data residency, no per-seat fees, what is shipped and what is coming): https://huhbyteai.com/enterprise
-Link in bio: 16 themes, email sign-ups, QR codes, your own domain, scheduled links, click analytics, social icons and embeds, import and export.
+Link in bio: 16 themes, email sign-ups, QR codes, your own domain, scheduled links, click analytics, social icons and embeds, import and export. The bio page is served by your own HuhbyteAI, so it needs an always-on public address (a small server or VPS, not a laptop that sleeps).
 Growth: short links, UTM builder, campaigns, channel groups, saved views, webhooks for Zapier / Make / n8n.
 Agents: MCP server, REST API with OpenAPI, terminal commands, Cmd K command bar, scoped keys, approval first, daily caps, kill switch, llms.txt.
 
