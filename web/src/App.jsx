@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Bell, CalendarDays, ChartNoAxesColumn, ChevronDown, ChevronRight, Command, House, Lightbulb, LogOut, MessagesSquare, Moon, Plus, PlugZap,
-  Search, Settings, ListOrdered, PenSquare, Lock, ArrowRight, Sun, PanelLeftClose, PanelLeftOpen, Bot, FileText, Contact, Images, Rocket, BookOpen,
+  Search, Settings, ListOrdered, PenSquare, Lock, ArrowRight, Sun, PanelLeftClose, PanelLeftOpen, Bot, FileText, Contact, Images, Rocket, BookOpen, Telescope,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from './api'
@@ -23,6 +23,7 @@ import ChannelDetail from './pages/ChannelDetail'
 import Queue from './pages/Queue'
 import CalendarPage from './pages/Calendar'
 import Ideas from './pages/Ideas'
+import Research from './pages/Research'
 import Community from './pages/Community'
 import Insights from './pages/Insights'
 import SettingsPage from './pages/Settings'
@@ -34,6 +35,7 @@ import { InviteAccept, ROLE_TONE, roleName } from './components/Team'
 const NAV = [
   ['/home', 'Home', House, 'g h'],
   ['/ideas', 'Create', Lightbulb, 'g i'],
+  ['/research', 'Research', Telescope, 'g r', true],
   ['/queue', 'Publish', ListOrdered, 'g p'],
   ['/calendar', 'Calendar', CalendarDays, 'g c', true],
   ['/community', 'Community', MessagesSquare, 'g m'],
@@ -416,7 +418,7 @@ function Shell() {
   useAgentContext(route)
   const [first] = route.parts
   const page = {
-    home: <Home />, ideas: <Ideas />, queue: <Queue />, calendar: <CalendarPage />, community: <Community />,
+    home: <Home />, ideas: <Ideas />, research: <Research />, queue: <Queue />, calendar: <CalendarPage />, community: <Community />,
     insights: <Insights />, settings: <SettingsPage />, library: <Library />, contacts: <Contacts />, growth: <Growth />, docs: <Docs />, channels: <Channels />, channel: <ChannelDetail />, connect: <Channels />,
   }[first || 'home'] || <Home />
   return (

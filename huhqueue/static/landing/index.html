@@ -3,13 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HuhbyteAI: post everywhere</title>
-<meta name="description" content="A free, open source, self-hosted Buffer and Linktree for Instagram, YouTube, TikTok, X and LinkedIn. Every button is also an API, an MCP tool and a terminal command, so any agent can run it.">
+<title>HuhbyteAI: free, open-source social media scheduler, a Buffer and Hootsuite alternative</title>
+<meta name="description" content="Free, open-source social media scheduler and link in bio you host yourself: an alternative to Buffer, Hootsuite, Later, Sprout Social and Linktree. Post to Instagram, YouTube, TikTok, X and LinkedIn. Agents can run it over MCP.">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HuhbyteAI">
 <meta property="og:title" content="HuhbyteAI: post everywhere. Your agent can too.">
-<meta property="og:description" content="Free, open source scheduler, link in bio and inbox. Headless: every button is also an API.">
-<meta property="og:image" content="/welcome/img/mark.png">
+<meta property="og:description" content="A free, open-source alternative to Buffer and Linktree that you host yourself. Every button is also an API, an MCP tool and a terminal command.">
+<meta property="og:url" content="https://huhbyteai.com/">
+<meta property="og:image" content="https://huhbyteai.com/og.jpg">
+<meta property="og:image:alt" content="HuhbyteAI: post everywhere, own the keys">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="HuhbyteAI: post everywhere. Your agent can too.">
+<meta name="twitter:description" content="A free, open-source social media scheduler and link in bio you host yourself, with an API and MCP server for agents.">
+<meta name="twitter:image" content="https://huhbyteai.com/og.jpg">
 <link rel="icon" href="/static/favicon.png">
 <link rel="alternate" type="text/markdown" href="/welcome.md">
+<link rel="alternate" type="application/rss+xml" title="HuhbyteAI blog" href="https://huhbyteai.com/feed.xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800;900&family=Sofia+Sans:wght@400;500;700;800&family=Spline+Sans+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/welcome/landing.css">
 </head>
@@ -30,8 +41,9 @@
     <a class="navlink" href="#inside">Features</a>
     <a class="navlink" href="#bio">Link in bio</a>
     <a class="navlink" href="#savings">Savings</a>
-    <a class="navlink" href="#waitlist">Waitlist</a>
-    <a class="navlink" href="#story">Story</a>
+        <a class="navlink" href="#faq">FAQ</a>
+    <a class="navlink" href="https://huhbyteai.com/docs">Docs</a>
+    <a class="navlink" href="https://huhbyteai.com/blog">Blog</a>
   </nav>
   <a class="navlink" href="https://github.com/dataanalystram/HuhbyteAI" style="font-weight: 700; border: 2px solid var(--ink); border-radius: 4px; padding: 8px 16px">GitHub</a>
 </header>
@@ -45,11 +57,14 @@
   <div class="hero">
     <div style="display: flex; flex-direction: column; gap: clamp(22px,2.6vw,36px); padding-bottom: clamp(8px,3vw,56px)">
       <h1 class="h1"><span>Post</span><span>everywhere.</span><span>Your agent</span><span>can too.</span></h1>
-      <p class="lede">A free Buffer and Linktree in one app you host. Every button is also an API.</p>
+      <p class="lede">A free, open-source alternative to Buffer and Linktree, in one app you host. Schedule posts, run your link in bio, answer comments. Every button is also an API.</p>
       <div style="display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center">
         <a class="btn" href="#install">Get HuhbyteAI</a>
         <a class="tlink" href="#waitlist">Join the cloud waitlist</a>
       </div>
+      <p class="herolinks" style="margin: -8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 22px; font-weight: 700"><a href="https://huhbyteai.com/docs">Docs</a><a href="https://huhbyteai.com/blog">Blog</a><a href="https://github.com/dataanalystram/HuhbyteAI">GitHub</a></p>
+      <p class="phline" style="margin: 0 0 -12px; font-weight: 600; max-width: 40ch">HuhbyteAI is on Product Hunt, come check it out and tell us what you think.</p>
+      <a class="phbadge" href="https://www.producthunt.com/products/huhbyteai?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-huhbyteai" target="_blank" rel="noopener noreferrer" style="display: inline-block; width: fit-content; line-height: 0"><img alt="HuhbyteAI - Free, open-source alternative to Buffer + Linktree | Product Hunt" width="250" height="54" style="width: 250px; max-width: 100%; height: auto" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1348835&amp;theme=light&amp;t=1796688479329"></a>
       <ul class="net" aria-label="Networks"><li>Instagram</li><li>YouTube</li><li>TikTok</li><li>X</li><li>LinkedIn</li></ul>
     </div>
     <div style="width: min(100%, 540px); justify-self: center">
@@ -104,8 +119,8 @@
         <h2 class="h2 rv" style="color: var(--lav)">Headless.</h2>
         <p class="lede rv" style="max-width: 36ch">Every button is also an API, an MCP tool and a terminal command. Any agent can run all of it.</p>
         <div class="rv" style="display: flex; flex-wrap: wrap; gap: 12px 56px">
-          <div><div style="font-family: var(--disp); font-weight: 900; font-size: clamp(76px,8vw,116px); line-height: .82; color: var(--lav)">204</div><div style="margin-top: 8px">MCP tools</div></div>
-          <div><div style="font-family: var(--disp); font-weight: 900; font-size: clamp(76px,8vw,116px); line-height: .82; color: var(--lav)">236</div><div style="margin-top: 8px">API actions</div></div>
+          <div><div style="font-family: var(--disp); font-weight: 900; font-size: clamp(76px,8vw,116px); line-height: .82; color: var(--lav)">221</div><div style="margin-top: 8px">MCP tools</div></div>
+          <div><div style="font-family: var(--disp); font-weight: 900; font-size: clamp(76px,8vw,116px); line-height: .82; color: var(--lav)">229</div><div style="margin-top: 8px">API actions</div></div>
         </div>
         <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 8px">
           <div id="way-tabs" role="tablist" aria-label="Ways to schedule" style="display: flex; flex-wrap: wrap; gap: 4px 28px"></div>
@@ -201,7 +216,31 @@
         </div>
       </div>
     </div>
-    <p style="margin: 28px 0 0; font-size: 15px; max-width: 70ch">USD per month, checked 25 Nov 2026, yearly billing where offered. You host HuhbyteAI yourself. The cloud version is on the waitlist below.</p>
+    <p style="margin: 28px 0 0; font-size: 15px; max-width: 70ch">USD per month, checked 25 Nov 2026 (Linktree on 8 Dec 2026), yearly billing where offered. You host HuhbyteAI yourself. The cloud version is on the waitlist below.</p>
+  </div>
+</section>
+
+<!-- TEAMS: facts here must match /enterprise (deploy/landing/content/pages/enterprise.md) and the code on main. -->
+<section id="teams" class="sec" style="background: var(--paper)">
+  <div class="wrap">
+    <div style="display: flex; flex-direction: column; gap: 22px">
+      <div style="font-weight: 700">For teams and enterprises</div>
+      <h2 class="h2 rv" style="max-width: 9em">Your server. Your rules.</h2>
+      <p class="lede rv" style="max-width: 44ch">Run HuhbyteAI on your own server, in the country you choose. MIT licensed, no per-seat fees, your own API keys, and every action open to your tools over the API and MCP.</p>
+    </div>
+    <ul class="teamgrid" style="list-style: none; margin: clamp(28px,3vw,44px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px,100%),1fr)); gap: 0 40px; border-top: 3px solid var(--ink)">
+      <li style="padding: 18px 0; border-bottom: 1.5px solid var(--line)"><b style="display: block; font-size: 20px">Six roles</b>Owner, admin, editor, contributor, client and viewer.</li>
+      <li style="padding: 18px 0; border-bottom: 1.5px solid var(--line)"><b style="display: block; font-size: 20px">Access per channel</b>Hide a channel from someone, or lower their role on it.</li>
+      <li style="padding: 18px 0; border-bottom: 1.5px solid var(--line)"><b style="display: block; font-size: 20px">Approvals</b>Contributors and agents submit; an editor approves before anything goes out.</li>
+      <li style="padding: 18px 0; border-bottom: 1.5px solid var(--line)"><b style="display: block; font-size: 20px">Two-factor sign-in</b>Authenticator codes, recovery codes, and sign-out of other sessions.</li>
+      <li style="padding: 18px 0; border-bottom: 1.5px solid var(--line)"><b style="display: block; font-size: 20px">Audit log</b>Every API, MCP and terminal call and every approval, with CSV export.</li>
+      <li style="padding: 18px 0; border-bottom: 1.5px solid var(--line)"><b style="display: block; font-size: 20px">Scoped API tokens</b>Pick scopes, allowed tools and a rate limit per token. One command pauses every agent.</li>
+    </ul>
+    <p style="margin: 22px 0 0; max-width: 70ch">Also in the code now, when you self-host: ownership transfer, export and delete for your account data, bulk invites and bulk access changes, one posting schedule for many channels, and an in-app notification centre.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; margin-top: 26px">
+      <a class="btn" href="/enterprise">What's in it for teams</a>
+      <a href="#waitlist" style="font-weight: 700; text-underline-offset: 4px">Tell us what your team needs</a>
+    </div>
   </div>
 </section>
 
@@ -243,7 +282,7 @@
         <p id="vote-msg" aria-live="polite" style="margin: 0; min-height: 28px; font-weight: 500"><span id="vote-msg-text">Tell us which you would use. Your pick is filled in on the waitlist form.</span> <a id="vote-link" href="#waitlist" hidden style="font-weight: 700; text-underline-offset: 4px">Go to the form to finish</a></p>
       </div>
     </div>
-    <p style="margin: 24px 0 0; font-size: 15px">Built on the Buffer API. Not made or endorsed by Buffer.</p>
+    <p style="margin: 24px 0 0; font-size: 15px"><a href="/blog/meet-huhqueue-ai-studio" style="font-weight: 700">Meet HuhQueue Studio</a> · <a href="/blog/one-video-a-week-of-clips" style="font-weight: 700">One video, a week of clips</a>. Built on the Buffer API. Not made or endorsed by Buffer.</p>
   </div>
 </section>
 
@@ -327,8 +366,8 @@
       <ol class="tlist">
         <li class="rv"><span class="dot" aria-hidden="true"></span><h3>We started a channel.</h3><p>huhbyte.ai on Instagram. Faceless, and brand new to social media.</p></li>
         <li class="rv"><span class="dot" aria-hidden="true"></span><h3>Editing videos beat us.</h3><p>We had never edited a video before.</p></li>
-        <li class="rv"><span class="dot" aria-hidden="true"></span><h3>So we built HuhbyteAI.</h3><p>It edits the videos, so you don't have to feel the same.</p></li>
-        <li class="rv"><span class="dot" aria-hidden="true"></span><h3>Then we opened HuhbyteAI.</h3><p>An open source Buffer, so nobody has to pay to schedule.</p></li>
+        <li class="rv"><span class="dot" aria-hidden="true"></span><h3>So we built HuhQueue Studio.</h3><p>It edits the videos, so you don't have to feel the same.</p></li>
+        <li class="rv"><span class="dot" aria-hidden="true"></span><h3>Then we opened HuhbyteAI.</h3><p>An open-source alternative to Buffer, so nobody has to pay to schedule.</p></li>
         <li class="rv"><span class="dot" aria-hidden="true"></span><h3>Still no followers.</h3><p>Maybe we are doing it wrong. So we let an agent handle it.</p></li>
       </ol>
     </div>
@@ -347,6 +386,26 @@
   </div>
 </section>
 
+<!-- FAQ: build.mjs turns this section into FAQPage JSON-LD and the Markdown twins, so keep the h3 + div.a shape. -->
+<section id="faq" class="sec" style="background: var(--paper)">
+  <div class="wrap">
+    <h2 class="h2 rv" style="max-width: 9em">Questions people ask</h2>
+    <div class="faq">
+      <div class="qa"><h3>What is HuhbyteAI?</h3><div class="a"><p>A free, open-source social media scheduler and link-in-bio app that you run on your own computer or server. You schedule posts to Instagram, YouTube, TikTok, X and LinkedIn, answer comments, read your insights and run a link-in-bio page, all in one app. It is MIT licensed and has no paid tier.</p></div></div>
+      <div class="qa"><h3>Is there a free, open-source alternative to Buffer?</h3><div class="a"><p>Yes. HuhbyteAI is a free, open-source alternative to Buffer that you host yourself, with no feature gates and no per-channel price. Buffer is hosted for you and also has a free plan for up to 3 channels. See the <a href="https://huhbyteai.com/compare/buffer">dated comparison with Buffer</a>.</p></div></div>
+      <div class="qa"><h3>Is HuhbyteAI really open source?</h3><div class="a"><p>Yes. The code is on <a href="https://github.com/dataanalystram/HuhbyteAI">GitHub</a> under the MIT licence, so you can read it, change it and use it for work, including commercially.</p></div></div>
+      <div class="qa"><h3>Is there a free, open-source alternative to Hootsuite, Later, Sprout Social or Linktree?</h3><div class="a"><p>Yes, for scheduling, the comment inbox, team approvals and link-in-bio pages. HuhbyteAI is free and self-hosted, with no per-seat price. It does not do social listening, ads management, employee advocacy or selling products from your page, and it posts to 5 networks. Comparisons: <a href="https://huhbyteai.com/compare/hootsuite">Hootsuite</a>, <a href="https://huhbyteai.com/compare/later">Later</a>, <a href="https://huhbyteai.com/compare/sprout-social">Sprout Social</a>, <a href="https://huhbyteai.com/compare/linktree">Linktree</a>.</p></div></div>
+      <div class="qa"><h3>How is HuhbyteAI different from Postiz, Mixpost and Sosial?</h3><div class="a"><p>All four are self-hostable schedulers. HuhbyteAI is MIT licensed (Postiz and Sosial are AGPL-3.0; Mixpost Lite is MIT, and Pro is a paid licence) and puts the scheduler, a comment inbox and a link-in-bio page in one Python app with SQLite. Agents get an MCP server with 225 tools and a REST API with 229 actions. It posts to Instagram, YouTube, TikTok, X and LinkedIn; the others support more networks, and Postiz and Mixpost are older, with bigger communities. The link-in-bio pages have 16 themes, link, image, embed, email sign-up, contact and post blocks, QR codes, your own domain and click analytics; there is no shop. Comparisons: <a href="https://huhbyteai.com/compare/postiz">Postiz</a>, <a href="https://huhbyteai.com/compare/mixpost">Mixpost</a>, <a href="https://huhbyteai.com/compare/sosial">Sosial</a>.</p></div></div>
+      <div class="qa"><h3>How do I schedule Instagram posts for free?</h3><div class="a"><p>Switch your Instagram to a Business or Creator account (free, in the Instagram app), create a free Meta developer app, and connect it to HuhbyteAI. Then schedule posts, Reels, Stories and carousels. Instagram downloads your media from a public https address, so a home install needs a tunnel such as Cloudflare Tunnel. Steps: <a href="https://github.com/dataanalystram/HuhbyteAI/blob/main/docs/CONNECT_INTEGRATIONS.md">connect guide</a>.</p></div></div>
+      <div class="qa"><h3>Is there a social media scheduler with MCP for Claude?</h3><div class="a"><p>Yes. HuhbyteAI includes an MCP server (<code>huhqueue mcp</code>) with 225 tools, so Claude and other MCP clients can draft, schedule and reply. Public actions come back as a preview for you to approve first. Buffer and Hootsuite also offer MCP connectors. Guide: <a href="https://huhbyteai.com/blog/claude-mcp-social-scheduler">let Claude schedule your posts</a>.</p></div></div>
+      <div class="qa"><h3>Does it really cost nothing?</h3><div class="a"><p>The software is free. You pay for where it runs, from nothing on a computer you already own to a few euros a month for a small server. Instagram, YouTube, LinkedIn and TikTok give developer access for free. X charges per post through its API: $0.015 a post, or $0.20 for a post with a link (December 2026). <a href="https://huhbyteai.com/blog/own-your-api-keys">Worked examples</a>.</p></div></div>
+      <div class="qa"><h3>Do I need to be technical?</h3><div class="a"><p>A little. You run one command to start it, and create a developer app on each network, which takes about an hour the first time with our guide. If you would rather not, join the waitlist for HuhbyteAI Cloud.</p></div></div>
+      <div class="qa"><h3>Which networks does it post to?</h3><div class="a"><p>Instagram (posts, Reels, Stories, carousels), YouTube (videos and Shorts), TikTok (videos and photos, sent to your TikTok inbox as drafts unless your app passes TikTok's audit), X (posts and threads) and LinkedIn (profiles and company pages). Facebook Pages, Threads, Pinterest and Bluesky are not supported yet.</p></div></div>
+      <div class="qa"><h3>Where is my data?</h3><div class="a"><p>On your machine: one folder or Docker volume holds the database and your media, and stored network tokens are encrypted. Your install sends nothing to us.</p></div></div>
+    </div>
+  </div>
+</section>
+
 <!-- FOOTER -->
 <footer class="foot" style="background: var(--paper)">
   <div class="wrap" style="padding-top: clamp(40px,5vw,72px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px,100%),1fr)); gap: 24px 48px; align-items: end">
@@ -358,6 +417,10 @@
         <a href="https://www.linkedin.com/in/ramprasad26/">LinkedIn</a>
         <a href="https://www.linkedin.com/in/laxmanprasadsomaraju/">LinkedIn (twin)</a>
         <a href="https://github.com/dataanalystram/HuhbyteAI/blob/main/SETUP.md">Setup</a>
+        <a href="https://huhbyteai.com/docs">Docs</a>
+        <a href="https://huhbyteai.com/blog">Blog</a>
+        <a href="https://huhbyteai.com/compare">Compare</a>
+        <a href="https://huhbyteai.com/llms.txt">llms.txt</a>
         <a href="https://github.com/dataanalystram/HuhbyteAI/blob/main/LICENSE">MIT licence</a>
       </div>
       <div style="color: var(--ink2); font-size: 15px">Made by HuhByte, 2026</div>
@@ -380,7 +443,7 @@
     </div>
     <div style="display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px 48px; margin: clamp(24px,3vw,40px) 0 28px">
       <div style="display: flex; flex-direction: column; gap: 14px">
-        <h1 class="h2" style="color: var(--lav)">For agents</h1>
+        <h2 class="h2" style="color: var(--lav)">For agents</h2>
         <p class="lede" style="max-width: 40ch">This whole page as plain Markdown. Also at <a href="/welcome.md" style="text-underline-offset: 4px">/welcome.md</a>.</p>
       </div>
       <div style="display: flex; flex-wrap: wrap; gap: 10px">
@@ -395,7 +458,7 @@ Code: https://github.com/dataanalystram/HuhbyteAI
 Run it: docker compose up -d   or   python -m huhqueue serve   (then open localhost:8787, add your own developer keys per network)
 
 ## Headless
-- 221 MCP tools and 229 API actions, all generated from one action registry.
+- 225 MCP tools and 233 API actions, all generated from one action registry.
 - Ways in: MCP (tool schedule_post), terminal (huhqueue schedule --channel instagram:handle --caption &quot;...&quot; --media file.mp4 --at 2026-11-27T19:00), REST (POST /api/actions/post.schedule:run), Cmd K command bar in the app.
 - Public actions first return status needs_confirmation with a preview and a single-use confirm_token (valid 10 minutes). A human approves first.
 - Keys are scoped (read, write, publish, comments, admin) with tool allow-lists, daily caps and expiry.

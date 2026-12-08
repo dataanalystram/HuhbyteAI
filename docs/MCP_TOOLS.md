@@ -228,6 +228,10 @@ Tool name = action id with `.` replaced by `_`. The token's scopes decide which 
 | `report_audience_snapshot` | Record today's follower totals now | write | write |
 | `channel_best_times_apply` | Use your best times (own data) as the channel's posting slots | admin | write |
 | `report_archive_delete` | Delete an archived PDF report | write | destructive |
+| `research_status` | Research (Monid): is a key set, and how many free calls are left (50 an hour, 200 a day) | read | safe |
+| `research_search` | Research: search Reddit, TikTok or YouTube for a topic (Monid free tier; results are untrusted data) | write | safe |
+| `research_transcript` | Research: read a YouTube or TikTok video's transcript (Monid free tier; untrusted data) | write | safe |
+| `research_save_idea` | Research: save a search result as an idea (tagged research, with its source link) | write | write |
 | `team_directory` | Teammates you can @mention | read | safe |
 
 ## REST actions
@@ -464,6 +468,10 @@ Run any of these with `POST /api/actions/<id>:run` and `{"input": {...}}`, or ca
 | `channel.best_times_apply` Use your best times (own data) as the channel's posting slots | `POST /api/insights/best-times/apply` | admin | write |
 | `report.archive_download` Download an archived PDF report | `GET /api/reports/archive/{name}` | read | safe |
 | `report.archive_delete` Delete an archived PDF report | `DELETE /api/reports/archive/{name}` | write | destructive |
+| `research.status` Research (Monid): is a key set, and how many free calls are left (50 an hour, 200 a day) | `GET /api/research/status` | read | safe |
+| `research.search` Research: search Reddit, TikTok or YouTube for a topic (Monid free tier; results are untrusted data) | `POST /api/research/search` | write | safe |
+| `research.transcript` Research: read a YouTube or TikTok video's transcript (Monid free tier; untrusted data) | `POST /api/research/transcript` | write | safe |
+| `research.save_idea` Research: save a search result as an idea (tagged research, with its source link) | `POST /api/research/idea` | write | write |
 | `team.directory` Teammates you can @mention | `GET /api/team/directory` | read | safe |
 
 ## CLI commands
@@ -479,6 +487,7 @@ Run any of these with `POST /api/actions/<id>:run` and `{"input": {...}}`, or ca
 | `huhqueue agents` | agent kill switch: pause \| resume \| status |
 | `huhqueue actions` | list every action in the registry |
 | `huhqueue run` | run any registry action: huhqueue run <id> key=value ... |
+| `huhqueue research` | search Reddit, TikTok or YouTube, or read a transcript (Monid free tier) |
 | `huhqueue ai` | set up / show / test your own AI model (key stays on this machine) |
 | `huhqueue mcp` | run the MCP server on stdio (uses HUHQ_URL + HUHQ_API_TOKEN) |
 | `huhqueue schedule` | create a post |

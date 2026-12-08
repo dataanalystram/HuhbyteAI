@@ -120,3 +120,4 @@ Tool names are the action id with `.` replaced by `_` (for example `idea.create`
 - `huhqueue mcp` is a dependency-free MCP server over stdio (protocol `2025-06-18`: `initialize`, `ping`, `tools/list`, `tools/call`). It forwards every call to the REST API with your token, so all the checks above apply.
 - Agents can also read `/llms.txt`, `/llms-full.txt`, `/agents` and `/openapi.json` on your instance, and these guides as plain markdown at `/docs/<page>.md`.
 - To script without an agent, see [REST API](api.md) and [Command line](cli.md).
+- To give the same agent more tools (app actions with Composio, paid data with treg), see [Bring more tools to your agent](agent-tools.md). HuhbyteAI has no built-in integration with either.

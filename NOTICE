@@ -26,6 +26,10 @@ web/src/components/ImageEditor.jsx  (library dependency, bundled into huhqueue/s
   What:     the crop / zoom / rotate widget, used as an npm dependency (unmodified). The flip transform and the
             server-side pixel pipeline (huhqueue/services/image_edit.py, Pillow) are our own.
 
+huhqueue/services/research.py  (no code copied)
+  Monid's free social API (https://monid.ai/lp/free-social-api) is called over HTTPS with each team's own key; the
+  request shape follows Monid's public docs (https://monid.ai/docs). No Monid code or SDK is included.
+
 huhqueue/services/growth.py  CSV bulk upload (Buffer parity)
   Ideas only: Buffer's public help article on bulk upload (column names and Posting Time format). No code.
 

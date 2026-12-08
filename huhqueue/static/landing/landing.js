@@ -169,7 +169,7 @@
     { id: 'sbee', g: 'sched', name: 'SocialBee', plan: 'Bootstrap', note: '5 profiles', price: 29 },
     { id: 'hoot', g: 'sched', name: 'Hootsuite', plan: 'Standard', note: 'per user, 10 accounts', price: 99 },
     { id: 'sprout', g: 'sched', name: 'Sprout Social', plan: 'Standard', note: 'per seat, 5 profiles', price: 199 },
-    { id: 'ltree', g: 'bio', name: 'Linktree', plan: 'Pro', note: 'no branding, mailing list', price: 12 },
+    { id: 'ltree', g: 'bio', name: 'Linktree', plan: 'Pro', note: 'no branding, mailing list', price: 14 },
     { id: 'mchat', g: 'auto', name: 'ManyChat', plan: 'Pro', note: '2,500 contacts', price: 29, soon: true },
     { id: 'cfuel', g: 'auto', name: 'Chatfuel', plan: 'Business S', note: 'comment auto-replies', price: 18, soon: true },
     { id: 'desc', g: 'video', name: 'Descript', plan: 'Creator', note: 'video editing', price: 24, soon: true },

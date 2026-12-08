@@ -26,7 +26,7 @@ def _netguard_dns(monkeypatch):
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith(("HUHQ_", "INSTAGRAM_", "TIKTOK_", "YOUTUBE_", "X_", "LINKEDIN_")):
+        if k.startswith(("HUHQ_", "INSTAGRAM_", "TIKTOK_", "YOUTUBE_", "X_", "LINKEDIN_", "MONID_")):
             monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("HUHQ_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("HUHQ_ENABLE_FAKE", "1")

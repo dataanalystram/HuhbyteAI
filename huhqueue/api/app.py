@@ -54,6 +54,7 @@ from . import inputs
 from .docs_api import add_docs_routes
 from .pro_content import add_content_routes, snapshot
 from .reports_api import add_report_routes
+from .research_api import add_research_routes
 from .teams_api import add_team_routes
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -1470,6 +1471,7 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     add_composer_routes(app, core, approval_actor)
     add_audience_routes(app, core)
     add_webhook_routes(app, core)
+    add_research_routes(app, core)
 
     # ------------------------------------------------------------------ worker / tunnel
     @app.post("/api/worker/tick")

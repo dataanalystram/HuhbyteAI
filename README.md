@@ -7,6 +7,11 @@ Everything the UI does is also available to agents through a REST API (OpenAPI),
 
 No paid tiers, no feature gates, no limits beyond the networks' own. MIT licensed.
 
+> **New: free social research.** The Research screen searches Reddit, TikTok and YouTube and reads video transcripts
+> through [Monid's free social API](https://monid.ai/lp/free-social-api): **$0 a call, 50 calls an hour and 200 a day**, with
+> your own free key. HuhbyteAI only calls the free endpoints and sends `maxCost: 0` on every call, so it never spends money.
+> Guide: [docs/user/research.md](docs/user/research.md) · Blog: [huhbyteai.com/blog/free-social-api-research](https://huhbyteai.com/blog/free-social-api-research)
+
 We're live on Product Hunt, check us out and tell us what you think: [HuhbyteAI on Product Hunt](https://www.producthunt.com/products/huhbyteai).
 
 **Docs:** [huhbyteai.com/docs](https://huhbyteai.com/docs) (also built into the app, see [Docs](#docs)) · **Blog:** [huhbyteai.com/blog](https://huhbyteai.com/blog)
@@ -179,6 +184,8 @@ links; add SMTP settings in `.env` to email them. Optional TOTP 2FA per user.
 - Settings and Team: profile, roles with owner transfer, per-channel access matrix, bulk actions on members and tokens.
 - Built-in Docs with screenshots (also served as Markdown for agents), an MCP + REST audit, and database hardening
   (constraints, indexes and migrations 0020-0022).
+- Research: search Reddit, TikTok and YouTube and read video transcripts with your own free Monid key, then save
+  what you find as an idea or open it in the composer. Free calls only (50 an hour, 200 a day, enforced in the app).
 
 **Engagement and insights**
 - Community inbox: Unanswered / Answered / Flagged / Assigned, commenter profiles with history across posts, saved
@@ -212,8 +219,10 @@ The full guides live at **[huhbyteai.com/docs](https://huhbyteai.com/docs)**. Th
 - [Link in bio](docs/user/link-in-bio.md): the Linktree-style page.
 - [Teams](docs/user/teams.md): roles, invites, per-channel access.
 - [Integrations](docs/user/integrations.md): AI models, email (SMTP), webhooks, Unsplash.
+- [Research](docs/user/research.md): search Reddit, TikTok and YouTube and read transcripts with Monid's free social API ($0 a call, 50 an hour, 200 a day).
 - [API](docs/user/api.md): REST API and tokens.
 - [MCP](docs/user/mcp.md): let Claude Desktop, Cursor or Claude Code run your queue, safely.
+- [Bring more tools to your agent](docs/user/agent-tools.md): run HuhbyteAI's MCP server next to Composio or treg in Claude, Cursor or Claude Code (no built-in integration; not affiliated).
 - [CLI](docs/user/cli.md): the `huhqueue` command (also installed as `huhbyte`).
 - [Self-hosting](docs/user/self-hosting.md): Docker, VPS, home server, https, backups.
 - [FAQ](docs/user/faq.md).

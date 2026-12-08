@@ -41,9 +41,10 @@ APP_KEY_FIELDS: dict[str, list[tuple[str, str, bool]]] = {
                       ("linkedin_pages_client_secret", "LinkedIn Pages app client secret", True)],
     "tiktok": [("tiktok_client_key", "TikTok client key", False), ("tiktok_client_secret", "TikTok client secret", True)],
     "unsplash": [("unsplash_access_key", "Unsplash access key", True)],
+    "monid": [("monid_api_key", "Monid API key", True)],
 }
 # Keys for integrations that are not networks (no OAuth redirect): provider -> display name
-INTEGRATIONS = {"unsplash": "Unsplash"}
+INTEGRATIONS = {"unsplash": "Unsplash", "monid": "Monid"}
 
 
 def utcnow() -> datetime:

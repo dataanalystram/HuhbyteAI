@@ -1,4 +1,4 @@
-import { Users, Bot, Bell, Globe, KeyRound, Keyboard, Library, ListOrdered, Play, Plus, Shield, SlidersHorizontal, Square, Trash2, Info, PlugZap, ExternalLink, FileText, ChevronRight, Sparkles, Webhook, Palette, Download, Monitor, Moon, Sun, Database, CalendarClock } from 'lucide-react'
+import { Users, Bot, Bell, Globe, KeyRound, Keyboard, Library, ListOrdered, Play, Plus, Shield, SlidersHorizontal, Square, Trash2, Info, PlugZap, ExternalLink, FileText, ChevronRight, Sparkles, Webhook, Palette, Download, Monitor, Moon, Sun, Database, CalendarClock, Telescope } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { del, get, patch, post, put } from '../api'
 import { getThemeChoice, setTheme } from '../theme'
@@ -18,7 +18,7 @@ const GROUPS = [
   ['Account', [['general', 'Preferences', SlidersHorizontal], ['team', 'Team', Users], ['notifications', 'Notifications', Bell], ['security', 'Account & security', Shield], ['appearance', 'Appearance', Palette], ['data', 'Your data', Database], ['shortcuts', 'Shortcuts', Keyboard]]],
   ['Publishing', [['schedule', 'Posting schedules', ListOrdered], ['library', 'Tags, hashtags & replies', Library], ['public-url', 'Public media URL', Globe]]],
   ['Channels', [['channels', 'Channels', PlugZap], ['app-keys', 'App keys', KeyRound]]],
-  ['Developers', [['ai', 'AI model', Sparkles], ['api', 'API & MCP agents', Bot], ['webhooks', 'Webhooks (Zapier, Make, n8n)', Webhook]]],
+  ['Developers', [['integrations', 'Integrations', Telescope], ['ai', 'AI model', Sparkles], ['api', 'API & MCP agents', Bot], ['webhooks', 'Webhooks (Zapier, Make, n8n)', Webhook]]],
   ['Other', [['about', 'About', Info]]],
 ]
 const SECTIONS = GROUPS.flatMap(([, items]) => items)
@@ -483,6 +483,21 @@ function About() {
   )
 }
 
+function IntegrationsSection() {
+  return (
+    <Card className="space-y-4 p-6" data-testid="settings-integrations">
+      <div>
+        <h2 className="font-semibold">Monid: free social research</h2>
+        <p className="text-sm text-muted">Powers the <a className="underline" href="#/research" data-testid="integrations-research-link">Research</a> screen: search Reddit, TikTok and YouTube and read video transcripts.
+          Get a free key at <a className="underline" href="https://app.monid.ai/?onboarding=1" target="_blank" rel="noopener noreferrer" data-testid="integrations-monid-signup">app.monid.ai</a> and paste it below.
+          The key is stored encrypted and never shown again. HuhbyteAI only calls Monid's free endpoints and stops at 50 calls an hour and 200 a day.
+          Your search words go to Monid (<a className="underline" href="https://monid.ai/legal/privacy" target="_blank" rel="noopener noreferrer" data-testid="integrations-monid-privacy">privacy</a>). <a className="underline" href="#/docs/research" data-testid="integrations-research-guide">Guide</a></p>
+      </div>
+      <AppKeys only="monid" compact />
+    </Card>
+  )
+}
+
 function AppKeysSection() {
   return (
     <Card className="space-y-4 p-6" data-testid="settings-app-keys">
@@ -498,7 +513,7 @@ export default function SettingsPage() {
   const sec = query.section || 'general'
   const groups = GROUPS.map(([g, items]) => [g, items.filter(([k]) => k !== 'team' || can.manage_team)])
     .filter(([g]) => can.settings || ['Account', 'Other'].includes(g))
-  const Body = { general: General, ai: AiSettings, 'app-keys': AppKeysSection, schedule: Schedules, appearance: Appearance, data: YourData, 'public-url': PublicUrl, library: LibraryEditor, notifications: Notifications, api: Api, security: SecuritySection, team: TeamSection, shortcuts: Shortcuts, about: About, channels: ChannelsSection, webhooks: WebhooksSection }[sec] || General
+  const Body = { general: General, integrations: IntegrationsSection, ai: AiSettings, 'app-keys': AppKeysSection, schedule: Schedules, appearance: Appearance, data: YourData, 'public-url': PublicUrl, library: LibraryEditor, notifications: Notifications, api: Api, security: SecuritySection, team: TeamSection, shortcuts: Shortcuts, about: About, channels: ChannelsSection, webhooks: WebhooksSection }[sec] || General
   const label = SECTIONS.find(([k]) => k === sec)?.[1] || 'Preferences'
   return (
     <div className="grid gap-8 lg:grid-cols-[232px_1fr]" data-testid="page-settings">

@@ -665,6 +665,7 @@ SELF_SERVICE = ("/api/auth/", "/api/account", "/api/me", "/api/notifications", "
 # app keys, the AI provider settings and the tunnel.
 MANAGER_READS = ("/api/tokens", "/api/audit", "/api/webhooks", "/api/app-keys", "/api/ai/settings", "/api/tunnel")
 FILTERED_LISTS = ("/api/channels", "/api/posts", "/api/comments")
+RESEARCH_CALLS = ("/api/research/search", "/api/research/transcript")   # editors and above (Monid free calls)
 
 
 def self_service(path: str) -> bool:
@@ -759,6 +760,8 @@ def authorize(s, who: Who, method: str, path: str, query: dict, body, scope: str
     if who.manager:
         need = None
     elif "/approve" in path or "/reject" in path:
+        need = "editor"
+    elif path.rstrip("/") in RESEARCH_CALLS and not read:   # each one spends one of the team's free Monid calls
         need = "editor"
     elif NOTE_PATH.match(path) and not read:   # comments on posts: everyone but read-only viewers
         if role == "viewer":

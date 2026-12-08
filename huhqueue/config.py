@@ -64,6 +64,7 @@ class Settings:
     x_client_secret: str = ""
     x_scopes: str = "tweet.read tweet.write users.read media.write offline.access"
     unsplash_access_key: str = ""   # Unsplash photo picker (free: unsplash.com/developers)
+    monid_api_key: str = ""         # Research screen: Monid free social API (free key: app.monid.ai)
     linkedin_client_id: str = ""
     linkedin_client_secret: str = ""
     linkedin_scopes: str = "openid profile email w_member_social"
@@ -126,6 +127,7 @@ def load_settings(env_file: str | os.PathLike | None = None) -> Settings:
         x_client_secret=e("X_CLIENT_SECRET", ""),
         x_scopes=e("X_SCOPES", Settings.x_scopes),
         unsplash_access_key=e("UNSPLASH_ACCESS_KEY", ""),
+        monid_api_key=e("MONID_API_KEY", ""),
         linkedin_client_id=e("LINKEDIN_CLIENT_ID", ""),
         linkedin_client_secret=e("LINKEDIN_CLIENT_SECRET", ""),
         linkedin_scopes=e("LINKEDIN_SCOPES", Settings.linkedin_scopes),

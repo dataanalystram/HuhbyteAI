@@ -10,6 +10,7 @@ export const KEY_HELP = {
   youtube: { url: 'https://console.cloud.google.com/apis/credentials', label: 'Google Cloud credentials', text: 'OAuth client (Web application) with YouTube Data API v3 enabled.' },
   x: { url: 'https://developer.x.com/en/portal/dashboard', label: 'X developer portal', text: 'App → User authentication settings → OAuth 2.0, Web App (confidential client) → Keys and tokens → OAuth 2.0 Client ID and Secret.' },
   tiktok: { url: 'https://developers.tiktok.com/apps/', label: 'TikTok for Developers', text: 'Login Kit + Content Posting API → client key and secret.' },
+  monid: { url: 'https://app.monid.ai/?onboarding=1', label: 'Get a free Monid key', text: 'Research screen: search Reddit, TikTok and YouTube and read transcripts. Sign up at Monid, create a key on its API keys page and paste it here (free tier: 50 calls an hour, 200 a day; HuhbyteAI never uses paid calls).' },
   unsplash: { url: 'https://unsplash.com/oauth/applications', label: 'Unsplash developers', text: 'Free photo picker in the Library and composer. New application → copy the Access Key (demo apps get 50 searches an hour).' },
 }
 
@@ -36,7 +37,7 @@ export function AppKeysForm({ provider, data, onSaved, compact }) {
     try {
       const out = await put(`/api/app-keys/${provider}`, vals)
       setVals({})
-      toast(out.configured ? `${data.name} keys saved - ready to connect` : `${data.name} keys saved`)
+      toast(data.integration ? `${data.name} key saved` : out.configured ? `${data.name} keys saved - ready to connect` : `${data.name} keys saved`)
       onSaved?.(out)
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }

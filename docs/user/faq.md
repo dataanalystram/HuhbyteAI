@@ -73,3 +73,7 @@ On the machine running HuhbyteAI, run `huhqueue passwd` (in Docker: `docker comp
 ## Where can I read the source or report a bug?
 
 <https://github.com/dataanalystram/HuhbyteAI>. Bugs and ideas go in Issues; security problems, please report privately through the repository's security advisories.
+
+## How big can an upload be?
+
+Up to **1 GB per file** in the media library, and images up to 100 megapixels. Each network then applies its own limits when the post goes out, and HuhbyteAI checks them before it tries: Instagram images up to 8 MB, X images up to 5 MB and GIFs up to 15 MB, LinkedIn images up to 10 MB, documents up to 100 MB and videos up to 500 MB. Big YouTube and TikTok videos are sent in chunks (YouTube's resumable upload).
