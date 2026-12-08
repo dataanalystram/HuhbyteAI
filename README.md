@@ -1,7 +1,7 @@
 # HuhbyteAI
 
-**A free, open-source, self-hosted social media scheduler and link-in-bio (a Buffer + Linktree alternative) for Instagram,
-YouTube, X, TikTok and LinkedIn, built AI-native.**
+**Free, open-source, self-hosted alternative to Buffer, Hootsuite, Later, Sprout Social and Linktree: schedule social posts to
+Instagram, YouTube, X, TikTok and LinkedIn, run a link-in-bio page, and let AI agents (MCP) do the same. Not affiliated with any of them.**
 Write once, schedule everywhere, answer comments, and read your insights from one small Python app with a React UI.
 Everything the UI does is also available to agents through a REST API (OpenAPI), an MCP server, a CLI and `/llms.txt`.
 

@@ -5,7 +5,7 @@ Code: https://github.com/dataanalystram/HuhbyteAI
 Run it: docker compose up -d   or   python -m huhqueue serve   (then open localhost:8787, add your own developer keys per network)
 
 ## Headless
-- 204 MCP tools and 236 API actions, all generated from one action registry.
+- 221 MCP tools and 229 API actions, all generated from one action registry.
 - Ways in: MCP (tool schedule_post), terminal (huhqueue schedule --channel instagram:handle --caption "..." --media file.mp4 --at 2026-11-27T19:00), REST (POST /api/actions/post.schedule:run), Cmd K command bar in the app.
 - Public actions first return status needs_confirmation with a preview and a single-use confirm_token (valid 10 minutes). A human approves first.
 - Keys are scoped (read, write, publish, comments, admin) with tool allow-lists, daily caps and expiry.
