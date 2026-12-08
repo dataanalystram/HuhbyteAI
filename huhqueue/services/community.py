@@ -1,6 +1,7 @@
 """Community inbox: pull comments through each network's official comment API, reply, resolve."""
 from __future__ import annotations
 
+import hashlib
 import logging
 from datetime import datetime
 
@@ -8,9 +9,23 @@ from sqlalchemy import select
 
 from ..connectors import ConnectorError
 from ..models import Channel, Comment
+from . import inbox
 from .events import record
 
 log = logging.getLogger("huhqueue.community")
+
+ERASED_KEY = "contacts:erased"
+
+
+def handle_hash(handle: str) -> str:
+    """What the GDPR suppression list keeps instead of the handle itself."""
+    return hashlib.sha256(handle.strip().lstrip("@").lower().encode()).hexdigest()
+
+
+def erased_hashes(s) -> set[str]:
+    from ..models import KV
+    row = s.get(KV, ERASED_KEY)
+    return set((row.value or {}).get("hashes", [])) if row else set()
 
 
 def sync_channel(core, channel_id: str) -> int:
@@ -34,6 +49,9 @@ def sync_channel(core, channel_id: str) -> int:
             ch.meta = {**(ch.meta or {}), "comments_note": note}
             if note:
                 record(core, s, f"Comments for {ch.username}: {note}", level="warning", channel_id=ch.id)
+        erased = erased_hashes(s)
+        if erased:   # GDPR: people erased from Contacts are never stored again
+            rows = [r for r in rows if r.get("is_own") or handle_hash(r.get("author") or "") not in erased]
         existing = {c.external_id: c for c in s.scalars(select(Comment).where(Comment.channel_id == ch.id))}
         replied_parents = {r["parent_external_id"] for r in rows if r.get("is_own") and r.get("parent_external_id")}
         n = 0
@@ -48,6 +66,7 @@ def sync_channel(core, channel_id: str) -> int:
                 setattr(c, k, r.get(k) if r.get(k) is not None else getattr(c, k))
             c.kind = r.get("kind") or c.kind or "comment"
             c.synced_at = datetime.utcnow()
+            inbox.enrich(c)
             if c.external_id in replied_parents and c.status == "open":
                 c.status = "replied"
         return n
@@ -76,6 +95,7 @@ def reply(core, comment_id: str, text: str) -> dict:
                        text=text.strip(), at=datetime.utcnow(), is_own=True, status="replied")
         s.add(mine)
         c.status = "replied"
+        c.read_at = c.read_at or datetime.utcnow()
         record(core, s, f"Replied to @{c.author} on {ch.provider}", channel_id=ch.id)
         return serialize(c, ch)
 
@@ -101,6 +121,8 @@ def sync_mentions(core, channel_id: str) -> int:
         except ConnectorError as e:
             record(core, s, f"Mentions sync for {ch.username} failed: {e.message}", level="warning", channel_id=ch.id)
             raise
+        erased = erased_hashes(s)
+        rows = [r for r in rows if handle_hash(r.get("author") or "") not in erased]
         existing = {c.external_id: c for c in s.scalars(select(Comment).where(Comment.channel_id == ch.id))}
         n = 0
         for r in rows:
@@ -113,6 +135,7 @@ def sync_mentions(core, channel_id: str) -> int:
                 if r.get(k) is not None:
                     setattr(c, k, r[k])
             c.kind, c.is_own, c.synced_at = "mention", False, datetime.utcnow()
+            inbox.enrich(c)
         return n
 
 

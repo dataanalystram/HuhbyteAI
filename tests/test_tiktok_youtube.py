@@ -194,7 +194,7 @@ def test_youtube_quota_is_retryable_and_validation(yt, video):
         yt.publish(PublishContext("t", a("youtube"), "x", [video], {}, {}))
     assert e.value.retry_after >= 3600
     codes = {i.code for i in yt.validate("a <b>", [video], {"yt_privacy": "public"}, BrandRules())}
-    assert {"angle_brackets", "unverified"} <= codes
+    assert "angle_brackets" in codes and "unverified" not in codes   # Google lifted the private lock on 2 Nov 2026
 
 
 @respx.mock

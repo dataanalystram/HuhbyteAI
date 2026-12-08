@@ -1,10 +1,15 @@
-# HuhByte AI
+# HuhbyteAI
 
-**A free, self-hosted social media scheduler (Buffer-style) for Instagram, YouTube, X, TikTok and LinkedIn, built AI-native.**
+**A free, open-source, self-hosted social media scheduler and link-in-bio (a Buffer + Linktree alternative) for Instagram,
+YouTube, X, TikTok and LinkedIn, built AI-native.**
 Write once, schedule everywhere, answer comments, and read your insights from one small Python app with a React UI.
 Everything the UI does is also available to agents through a REST API (OpenAPI), an MCP server, a CLI and `/llms.txt`.
 
 No paid tiers, no feature gates, no limits beyond the networks' own. MIT licensed.
+
+We're live on Product Hunt, check us out and tell us what you think: [HuhbyteAI on Product Hunt](https://www.producthunt.com/products/huhbyteai).
+
+**Docs:** [huhbyteai.com/docs](https://huhbyteai.com/docs) (also built into the app, see [Docs](#docs)) · **Blog:** [huhbyteai.com/blog](https://huhbyteai.com/blog)
 
 > ### Want the cloud version?
 > **[Register your interest at huhbyteai.com](https://huhbyteai.com/#waitlist)** and let's build it together. Tell us what you would
@@ -26,7 +31,7 @@ data (SQLite + media) stays in one folder or Docker volume, and you connect netw
 
 Contents: [Our story](#our-story) · [Cloud waitlist](#cloud-version-and-waitlist) · [Quick start](#quick-start) · [Exposure window](#before-you-put-it-on-the-internet-the-exposure-window) ·
 [Connect networks](#connect-your-networks) · [Host it](#host-it-vps-home-server-flyio-railway-render) ·
-[Features](#features) · [Agents and development](#agents-cli-and-development)
+[Features](#features) · [Agents and development](#agents-cli-and-development) · [Docs](#docs)
 
 ## Our story
 
@@ -92,8 +97,8 @@ register is shown next to each key form: it is `<the URL you opened HuhbyteAI on
 
 | Network | Get keys at | Redirect URI on your machine | Notes |
 |---|---|---|---|
-| YouTube | [Google Cloud console](https://console.cloud.google.com/apis/credentials) (OAuth client, *Web application*) | `http://localhost:8787/oauth/youtube/callback` | Uploads stay private until Google verifies your project (`YOUTUBE_VERIFIED=1`). |
-| X | [developer.x.com](https://developer.x.com/en/portal/dashboard) (OAuth 2.0, *Web App*) | `http://127.0.0.1:8787/oauth/x/callback` (open HuhbyteAI on 127.0.0.1) | X rejects `localhost` callbacks. |
+| YouTube | [Google Cloud console](https://console.cloud.google.com/apis/credentials) (OAuth client, *Web application*) | `http://localhost:8787/oauth/youtube/callback` | Since 2 Nov 2026 uploads from unverified Google projects can be public ([Google](https://developers.google.com/youtube/data/revision_history)). |
+| X | [developer.x.com](https://developer.x.com/en/portal/dashboard) (OAuth 2.0, *Web App*) | `http://127.0.0.1:8787/oauth/x/callback` (open HuhbyteAI on 127.0.0.1) | X rejects `localhost` callbacks. The X API is [pay-per-use](https://docs.x.com/x-api/getting-started/pricing), billed by X. |
 | LinkedIn | [developer.linkedin.com](https://developer.linkedin.com/) | `http://localhost:8787/oauth/linkedin/callback` | Company pages need a second app (`LINKEDIN_PAGES_ENABLED=1`). |
 | Instagram | [developers.facebook.com](https://developers.facebook.com/apps/) (Instagram API with Instagram Login) | needs https: `https://<public-url>/oauth/instagram/callback` | Instagram also downloads your media from that public URL. |
 | TikTok | [developers.tiktok.com](https://developers.tiktok.com/) (Login Kit + Content Posting API) | needs https: `https://<public-url>/oauth/tiktok/callback` | Posts are private (`SELF_ONLY`) until TikTok audits your app. |
@@ -148,7 +153,7 @@ links; add SMTP settings in `.env` to email them. Optional TOTP 2FA per user.
 
 - Agents: `huhqueue token --name agent --scopes read,write` mints a token; `huhqueue mcp` is an MCP server
   (env `HUHQ_URL` + `HUHQ_API_TOKEN`); `huhqueue run <action>`; guides at `/agents` and `/llms.txt`.
-- Tests: `make test` (backend). Browser tests: `CHROMIUM_PATH=/path/to/chromium pytest tests/e2e/test_ui.py`.
+- Tests: `make test` (backend unit tests). Browser tests: `CHROMIUM_PATH=/path/to/chromium pytest tests/e2e/test_ui.py`.
 - UI: edit `web/src`, then `make web` (rebuilds `huhqueue/static/app`, which is committed).
 
 ## Features
@@ -161,6 +166,19 @@ links; add SMTP settings in `.env` to email them. Optional TOTP 2FA per user.
 - Calendar (list / week / month), undated-drafts tray, timezone-aware drag, shared filter bar (channels, type, status,
   tags, campaign, search, timezone) with saved views.
 - Video end card ("Follow @handle") added by ffmpeg, PNG/WebP→JPEG for Instagram, 50/24h IG publish cap respected.
+- Media library: uploads up to 1 GB per file (images, MP4/MOV/WebM video, PDF documents), bulk select and delete.
+  Each network's own limits still apply (for example 8 MB images on Instagram, 500 MB video on LinkedIn).
+
+**New in December 2026**
+- Composer v2: shared draft with per-network previews and live character counters, link cards, emoji and hashtag
+  tools, a preflight check before you schedule, schedule-many, and keyboard shortcuts.
+- Community inbox v2 and Contacts: status, assignee and tags on conversations, spam, keyboard triage, and one contact
+  record per person across channels.
+- Notification center (bell) with read state and per-event preferences; tabs across the app.
+- Library bulk select, bulk delete (with a trash) and ZIP download.
+- Settings and Team: profile, roles with owner transfer, per-channel access matrix, bulk actions on members and tokens.
+- Built-in Docs with screenshots (also served as Markdown for agents), an MCP + REST audit, and database hardening
+  (constraints, indexes and migrations 0020-0022).
 
 **Engagement and insights**
 - Community inbox: Unanswered / Answered / Flagged / Assigned, commenter profiles with history across posts, saved
@@ -185,11 +203,34 @@ register more through the `huhqueue.connectors` entry-point group. Facebook Page
 
 ## Docs
 
-- [docs/CONNECT_INTEGRATIONS.md](docs/CONNECT_INTEGRATIONS.md): connect LinkedIn (profile + pages), Instagram, YouTube, X, TikTok and import a Buffer CSV, step by step.
+The full guides live at **[huhbyteai.com/docs](https://huhbyteai.com/docs)**. The same pages ship inside every install
+(**Docs** in the sidebar, `/docs/<page>.md` for agents, and `/llms-full.txt`), and render here on GitHub:
+
+- [Getting started](docs/user/getting-started.md): install, first password, first post.
+- [Connecting networks](docs/user/connecting-networks.md): Instagram, YouTube, X, TikTok and LinkedIn, step by step, with costs and common errors.
+- [Composer](docs/user/composer.md): writing, previews, threads, scheduling.
+- [Link in bio](docs/user/link-in-bio.md): the Linktree-style page.
+- [Teams](docs/user/teams.md): roles, invites, per-channel access.
+- [Integrations](docs/user/integrations.md): AI models, email (SMTP), webhooks, Unsplash.
+- [API](docs/user/api.md): REST API and tokens.
+- [MCP](docs/user/mcp.md): let Claude Desktop, Cursor or Claude Code run your queue, safely.
+- [CLI](docs/user/cli.md): the `huhqueue` command (also installed as `huhbyte`).
+- [Self-hosting](docs/user/self-hosting.md): Docker, VPS, home server, https, backups.
+- [FAQ](docs/user/faq.md).
+
+Reference:
+
+- [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md): every MCP tool and REST action, generated from the action registry.
+- [docs/AUDIT_MCP_API_2026-12.md](docs/AUDIT_MCP_API_2026-12.md): the December 2026 MCP + API audit and what it fixed.
+- [docs/SETTINGS_TEAM.md](docs/SETTINGS_TEAM.md): what each Settings and Team control does, and its API.
+- [docs/DATABASE.md](docs/DATABASE.md): the schema, constraints, indexes and migrations.
+- [docs/CONNECT_INTEGRATIONS.md](docs/CONNECT_INTEGRATIONS.md): developer-app setup per network, and importing a Buffer CSV.
 - [SETUP.md](SETUP.md): developer apps, redirect URIs, Meta compliance callbacks, hosting.
 - [docs/INSTAGRAM_WEBHOOKS.md](docs/INSTAGRAM_WEBHOOKS.md): instant comment sync from Instagram.
 - [docs/LANDING.md](docs/LANDING.md): the optional landing page and its waitlist.
 - [.env.example](.env.example): every setting.
+
+Blog: [huhbyteai.com/blog](https://huhbyteai.com/blog).
 
 ## Open-source credits
 

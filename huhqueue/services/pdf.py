@@ -1,6 +1,6 @@
 """A tiny dependency-free PDF writer (vector text, rectangles, lines and RGBA images).
 
-Enough for HuhQueue's branded reports without pulling in reportlab: Helvetica / Helvetica-Bold (the PDF base-14 fonts,
+Enough for HuhbyteAI's branded reports without pulling in reportlab: Helvetica / Helvetica-Bold (the PDF base-14 fonts,
 so nothing is embedded), WinAnsi text, filled rectangles, lines and a PNG logo (alpha kept via an SMask).
 Coordinates are top-left based in points (A4 = 595 x 842) and converted to PDF's bottom-left space on write.
 """
@@ -171,7 +171,7 @@ class PDF:
                             + b" /Contents %d 0 R >>" % c))
         objs[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
         objs[1] = ("<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join(f"{k} 0 R" for k in kids), len(kids))).encode()
-        info = add(("<< /Title (%s) /Producer (HuhQueue) >>" % _esc(_clean(self.title))).encode("cp1252", "replace"))
+        info = add(("<< /Title (%s) /Producer (HuhbyteAI) >>" % _esc(_clean(self.title))).encode("cp1252", "replace"))
         out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
         offsets = []
         for i, body in enumerate(objs, 1):

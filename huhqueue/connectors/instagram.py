@@ -13,7 +13,7 @@ Flow (exactly what Meta documents for Professional accounts):
 
 Media must be reachable at a public https URL when Meta fetches it (see the
 edge server + tunnel in huhqueue/edge.py). JPEG is the only image format the API
-accepts, so HuhQueue keeps a JPEG copy of every uploaded image.
+accepts, so HuhbyteAI keeps a JPEG copy of every uploaded image.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ import httpx
 
 from .base import (http_errors, AuthError, BrandRules, ChannelAuth, Connector, Issue, MediaItem,
                    NotConfigured, PermanentError, Profile, PublishContext, PublishOutcome,
-                   RetryableError, TokenBundle, count_hashtags, count_mentions, text_heavy, utf16_len)
+                   RetryableError, TokenBundle, count_hashtags, count_mentions, safe_ext_id, text_heavy, utf16_len)
 
 AUTH_URL = "https://www.instagram.com/oauth/authorize"
 TOKEN_URL = "https://api.instagram.com/oauth/access_token"
@@ -69,7 +69,7 @@ class InstagramConnector(Connector):
         "demographics": True,
         "demographics_note": "follower_demographics and engaged_audience_demographics; Meta needs 100+ followers.",
         "stories": True,
-        "stories_note": "Story metrics can only be read while the story is live (24 h). HuhQueue saves them every 2 h.",
+        "stories_note": "Story metrics can only be read while the story is live (24 h). HuhbyteAI saves them every 2 h.",
     }
 
     # ------------------------------------------------------------------ helpers
@@ -403,7 +403,7 @@ class InstagramConnector(Connector):
 
     def check_publish_cap(self, info: dict | None, local_count: int | None) -> None:
         """Refuse to publish over the 24h cap. Meta's content_publishing_limit is the source of truth when
-        available; HuhQueue's own count of posts sent in the last 24h is the fallback (and a floor)."""
+        available; HuhbyteAI's own count of posts sent in the last 24h is the fallback (and a floor)."""
         cap = self.PUBLISH_CAP
         used = local_count or 0
         if info:
@@ -577,7 +577,7 @@ class InstagramConnector(Connector):
                     "like_count,comments_count")
 
     def list_media(self, auth: ChannelAuth, limit: int = 24, after: str = "") -> dict:
-        """GET /{ig-user-id}/media: every post on the account (not only HuhQueue's), newest first."""
+        """GET /{ig-user-id}/media: every post on the account (not only HuhbyteAI's), newest first."""
         params = {"fields": self.MEDIA_FIELDS, "limit": max(1, min(int(limit or 24), 100))}
         if after:
             params["after"] = after
@@ -765,3 +765,19 @@ class InstagramConnector(Connector):
 
     def post_comment(self, auth: ChannelAuth, media_external_id: str, text: str) -> str:
         return self._post(f"{media_external_id}/comments", auth.access_token, message=text).get("id", "")
+
+    # ---- moderation: POST /{ig-comment-id}?hide=true|false and DELETE /{ig-comment-id}
+    # (instagram_business_manage_comments, comments on your own media only)
+    moderation = {"hide": True, "delete": True, "spam": False,
+                  "note": "Instagram's API can hide or delete comments on your posts. It has no spam call, so 'Spam' "
+                          "only moves the comment out of your inbox; hide it too if you don't want others to see it."}
+
+    def hide_comment(self, auth: ChannelAuth, comment_external_id: str, hidden: bool = True) -> None:
+        self._post(safe_ext_id(comment_external_id), auth.access_token, hide="true" if hidden else "false")
+
+    def delete_comment(self, auth: ChannelAuth, comment_external_id: str) -> None:
+        try:
+            r = self.http.delete(self._url(safe_ext_id(comment_external_id)), params={"access_token": auth.access_token})
+        except httpx.HTTPError as e:
+            raise RetryableError(f"Network error talking to Instagram: {e}") from e
+        self._handle(r)

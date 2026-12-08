@@ -2,7 +2,8 @@ import { motion } from 'motion/react'
 import { CalendarClock, Download, ExternalLink, FileText, RefreshCw, Send, Trash2, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { del, get, post, put } from '../api'
-import { setQuery, useRoute } from '../router'
+import { setQuery, setTab, useRoute } from '../router'
+import { isAbort, useAbortableEffect } from '../lib/abortable'
 import { useStore } from '../store'
 import { Demographics, Stories, Takeaways } from '../components/InsightsExtras'
 import { Badge, Button, Card, ChannelAvatar, cx, Field, fmt, Input, Select, Stat, Switch, Tabs, useToast } from '../ui'
@@ -41,7 +42,7 @@ function Bars({ cur, prev = [], k, testid, label }) {
 
 function Line({ series, testid }) {
   const pts = series.map((d, i) => [i, d.followers]).filter(([, v]) => v !== null && v !== undefined)
-  if (!pts.length) return <p className="py-14 text-center text-sm text-muted" data-testid={testid}>No follower history yet. HuhQueue records it once a day from today.</p>
+  if (!pts.length) return <p className="py-14 text-center text-sm text-muted" data-testid={testid}>No follower history yet. HuhbyteAI records it once a day from today.</p>
   let lo = Math.min(...pts.map((p) => p[1])); let hi = Math.max(...pts.map((p) => p[1]))
   if (lo === hi) { lo -= 1; hi += 1 }
   const n = Math.max(1, series.length - 1)
@@ -99,8 +100,9 @@ export default function Insights() {
     if (query.tag) p.set('tag', query.tag)
     return p
   }, [params, query.format, query.campaign, query.tag])
-  useEffect(() => { get('/api/insights?' + params).then(setD).catch(() => setD({})) }, [params])
-  useEffect(() => { get('/api/reports/summary?' + fparams).then(setS).catch(() => setS(null)) }, [fparams, tick])
+  // abort on change: switching channel / range / view never shows the previous selection's numbers
+  useAbortableEffect((signal) => get('/api/insights?' + params, { signal }).then((x) => !signal.aborted && setD(x)).catch((e) => !isAbort(e) && setD({})), [params])
+  useAbortableEffect((signal) => get('/api/reports/summary?' + fparams, { signal }).then((x) => !signal.aborted && setS(x)).catch((e) => !isAbort(e) && setS(null)), [fparams, tick])
 
   const k = d?.kpis || {}
   const cmp = Object.fromEntries((s?.kpis || []).map((x) => [x.metric, x]))
@@ -115,13 +117,13 @@ export default function Insights() {
         <div><h1 className="text-2xl font-semibold tracking-tight">Insights</h1><p className="text-sm text-muted">Audience growth, post and Reels analytics, best times and branded reports. Refreshed from each network every 6 hours.</p></div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Select value={query.channel || ''} onChange={(e) => setQuery({ channel: e.target.value })} options={[['', 'All channels'], ...channels.map((c) => [c.id, `@${c.username} · ${c.provider}`])]} data-testid="insights-channel" aria-label="Channel" />
-          <Tabs testid="insights-range" value={range} onChange={(v) => setQuery({ range: v })} items={[['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['mtd', 'Month to date'], ['custom', 'Custom']]} />
+          <Tabs testid="insights-range" label="Date range" value={range} onChange={(v) => setQuery({ range: v })} items={[['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['mtd', 'Month to date'], ['custom', 'Custom']]} />
           <a href={`/api/insights/export.csv?days=${range === 'custom' ? 30 : range}`} data-testid="insights-export"><Button data-testid="insights-export-csv" variant="outline"><Download className="size-4" />Export CSV</Button></a>
         </div>
       </div>
       {range === 'custom' && <div className="flex gap-2"><Input type="date" className="w-auto" value={query.start || ''} onChange={(e) => setQuery({ start: e.target.value })} data-testid="insights-start" aria-label="Start date" /><Input type="date" className="w-auto" value={query.end || ''} onChange={(e) => setQuery({ end: e.target.value })} data-testid="insights-end" aria-label="End date" /></div>}
       <div className="flex flex-wrap items-center gap-2">
-        <Tabs testid="insights-view" value={view} onChange={(v) => setQuery({ view: v })} items={VIEWS} className="flex-wrap" />
+        <Tabs testid="insights-view" label="Insights view" value={view} onChange={(v) => setTab({ view: v })} items={VIEWS} />
         {view !== 'overview' && view !== 'audience' && view !== 'stories' && (
           <div className="ml-auto flex flex-wrap gap-2">
             <Select value={query.format || ''} onChange={(e) => setQuery({ format: e.target.value })} options={FORMATS} data-testid="insights-format" aria-label="Format" />

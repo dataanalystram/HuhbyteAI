@@ -1,6 +1,6 @@
 """Outgoing webhooks for Zapier, Make, n8n, IFTTT or your own server (Buffer's integrations, free).
 
-Every event HuhQueue records (post sent / failed, approval requested, new comment, channel needs reconnecting, ...)
+Every event HuhbyteAI records (post sent / failed, approval requested, new comment, channel needs reconnecting, ...)
 becomes a JSON POST to each active webhook that subscribed to it. Deliveries are queued in `webhook_deliveries` in the
 same transaction as the event and sent by the worker, with retries (1 min, 5 min, 30 min, 2 h, 12 h). A webhook that
 keeps failing is switched off after 15 failed deliveries in a row.
@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 import secrets
@@ -25,7 +24,6 @@ import time
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
-import httpx
 from sqlalchemy import select
 
 from ..models import Channel, Event, PostTarget, Webhook, WebhookDelivery, new_id
@@ -57,12 +55,12 @@ def check_url(url: str) -> str:
     parts = urlsplit(url)
     if parts.scheme not in ("https", "http") or not parts.hostname:
         raise WebhookError("Use a full http(s):// URL, e.g. https://hooks.zapier.com/hooks/catch/...")
-    try:   # local n8n on a LAN address is fine; link-local (cloud metadata endpoints) never is
-        ip = ipaddress.ip_address(parts.hostname)
-    except ValueError:
-        ip = None
-    if ip is not None and ip.is_link_local:
-        raise WebhookError("Link-local addresses (cloud metadata) are not allowed")
+    # local n8n on a LAN address is fine; link-local / cloud metadata endpoints never are (also when a name resolves there)
+    from .. import netguard
+    try:
+        netguard.vet(url, allow_private=True)
+    except netguard.FetchError as e:
+        raise WebhookError(str(e)) from None
     return url[:2000]
 
 
@@ -151,14 +149,17 @@ def sign(secret: str, ts: int, body: bytes) -> str:
 def _send(core, w: Webhook, d: WebhookDelivery) -> tuple[bool, int, str]:
     body = json.dumps({"id": d.id, **(d.payload or {})}, separators=(",", ":"), default=str).encode()
     ts = int(time.time())
-    headers = {"Content-Type": "application/json", "User-Agent": "HuhQueue-Webhooks/1", "X-HuhQueue-Event": d.event,
+    headers = {"Content-Type": "application/json", "User-Agent": "HuhbyteAI-Webhooks/1", "X-HuhQueue-Event": d.event,
                "X-HuhQueue-Delivery": d.id, "X-HuhQueue-Timestamp": str(ts),
                "X-HuhQueue-Signature": sign(core.cipher.decrypt(w.secret_enc) or "", ts, body)}
-    try:
-        r = core.http.post(w.url, content=body, headers=headers, timeout=10, follow_redirects=False)
-    except httpx.HTTPError as e:
+    from .. import netguard
+    try:   # vetted at send time and sent to that same address (the name may resolve somewhere else now); no redirects
+        r = netguard.post(w.url, content=body, headers=headers, allow_private=True, timeout=10, max_bytes=4096)
+    except netguard.FetchError as e:
+        return False, 0, str(e)[:200]
+    except Exception as e:  # noqa: BLE001 - a delivery attempt never takes the worker down
         return False, 0, e.__class__.__name__
-    return 200 <= r.status_code < 300, r.status_code, (r.text or "")[:200]
+    return 200 <= r.status < 300, r.status, r.body[:200].decode("utf-8", errors="replace")
 
 
 def _attempt(core, s, w: Webhook, d: WebhookDelivery, now: datetime) -> bool:
@@ -200,7 +201,7 @@ def test(core, s, w: Webhook) -> dict:
     """Send a `ping` right now (not queued) and report what the endpoint answered."""
     d = WebhookDelivery(id=new_id("wd"), webhook_id=w.id, event="ping", status="pending", next_attempt_at=None,
                         payload={"event": "ping", "created_at": utcnow().isoformat() + "Z", "level": "info",
-                                 "message": "Test from HuhQueue: your webhook works."})
+                                 "message": "Test from HuhbyteAI: your webhook works."})
     s.add(d)
     ok, code, text = _send(core, w, d)
     d.attempts, d.response_code, d.status = 1, code, "delivered" if ok else "failed"

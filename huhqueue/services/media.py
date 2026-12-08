@@ -6,8 +6,9 @@ import re
 import shutil
 from pathlib import Path
 
-import httpx
 from PIL import Image, ImageOps
+
+from .. import netguard
 
 from ..connectors import MediaItem
 from ..models import Media, new_id
@@ -17,6 +18,7 @@ IMAGE_EXT = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", "
 VIDEO_EXT = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm"}
 DOC_EXT = {".pdf": "application/pdf"}   # LinkedIn document (PDF carousel) posts
 MAX_BYTES = 1024 * 1024 * 1024  # 1 GB
+MAX_PIXELS = 100_000_000         # 100 MP: refuse decompression-bomb images before Pillow decodes them
 
 
 class MediaError(ValueError):
@@ -65,6 +67,9 @@ def save_file(core, src_path: Path, filename: str, content_type: str | None = No
         _probe_video(dest, m)
     if kind == "image":
         try:
+            strip_metadata(dest)
+            m.sha256 = file_sha256(dest)
+            m.size = dest.stat().st_size
             with Image.open(dest) as im:
                 im = ImageOps.exif_transpose(im)
                 m.width, m.height = im.size
@@ -79,6 +84,38 @@ def save_file(core, src_path: Path, filename: str, content_type: str | None = No
     with core.db.session() as s:
         s.add(m)
     return m
+
+
+def strip_metadata(path: Path) -> bool:
+    """Remove EXIF (GPS, camera serials), XMP and comments from an uploaded still image, keeping how it looks:
+    the EXIF orientation is applied to the pixels first. Fails closed: an image we cannot clean is refused, never
+    stored or published with its location in it. Returns True when the file was rewritten."""
+    try:
+        with Image.open(path) as im:
+            if im.width * im.height > MAX_PIXELS:
+                raise MediaError(f"Image is too large ({im.width}x{im.height}); max {MAX_PIXELS // 1_000_000} megapixels")
+            fmt = (im.format or "").upper()
+            if fmt not in ("JPEG", "PNG", "WEBP", "MPO"):
+                return False          # GIF (animated) and others: no EXIF block to strip safely
+            has_meta = bool(im.getexif()) or any(k in im.info for k in ("exif", "xmp", "XML:com.adobe.xmp", "comment"))
+            if not has_meta:
+                return False
+            icc = im.info.get("icc_profile")
+            clean = ImageOps.exif_transpose(im)
+            clean.load()
+        if fmt in ("JPEG", "MPO"):
+            if clean.mode not in ("RGB", "L", "CMYK"):
+                clean = clean.convert("RGB")
+            clean.save(path, "JPEG", quality=95, optimize=True, icc_profile=icc)
+        elif fmt == "PNG":
+            clean.save(path, "PNG", optimize=True, icc_profile=icc)
+        else:
+            clean.save(path, "WEBP", quality=95, icc_profile=icc)
+        return True
+    except MediaError:
+        raise
+    except Exception as e:
+        raise MediaError(f"Could not remove the location / camera data from this image ({type(e).__name__}) - not saved") from e
 
 
 def square_crop(path: Path, size: int = 400) -> None:
@@ -116,27 +153,24 @@ def _probe_video(path: Path, m: Media) -> None:
 
 
 def download(core, url: str, filename: str | None = None) -> Media:
-    """Fetch media from a URL (handy for pipelines that already host their renders)."""
+    """Fetch media from a URL (handy for pipelines that already host their renders). Goes through netguard: public
+    http(s) hosts on ports 80/443 only, each redirect re-checked, size capped while streaming."""
+    if not isinstance(url, str) or (filename is not None and not isinstance(filename, str)):
+        raise MediaError("'url' and 'filename' must be text")
     if not re.match(r"^https?://", url or ""):
         raise MediaError("URL must start with http(s)://")
     name = filename or Path(url.split("?")[0]).name or "download"
     tmp = core.settings.media_dir / f".dl-{new_id('tmp')}"
     try:
-        with core.http.stream("GET", url) as r:
-            if r.status_code >= 400:
-                raise MediaError(f"Download failed: HTTP {r.status_code}")
-            ct = r.headers.get("content-type", "").split(";")[0]
-            if not Path(name).suffix and ct:
-                name += mimetypes.guess_extension(ct) or ""
-            total = 0
-            with open(tmp, "wb") as fh:
-                for chunk in r.iter_bytes():
-                    total += len(chunk)
-                    if total > MAX_BYTES:
-                        raise MediaError("File is larger than 1 GB")
-                    fh.write(chunk)
+        with open(tmp, "wb") as fh:
+            r = netguard.stream_to(url, fh, max_bytes=MAX_BYTES)
+        if r.status >= 400:
+            raise MediaError(f"Download failed: HTTP {r.status}")
+        ct = r.content_type
+        if not Path(name).suffix and ct:
+            name += mimetypes.guess_extension(ct) or ""
         return save_file(core, tmp, name, ct)
-    except httpx.HTTPError as e:
+    except netguard.FetchError as e:
         raise MediaError(f"Download failed: {e}") from e
     finally:
         tmp.unlink(missing_ok=True)

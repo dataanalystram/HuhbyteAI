@@ -30,13 +30,13 @@ export function HistoryTab({ ch }) {
   }
   useEffect(() => { load() }, [ch.id])
   if (items === null) return <p className="text-muted" data-testid="history-loading">Loading posts from the network…</p>
-  if (!supported) return <Empty icon={Images} title="History isn’t available for this network">Posts you publish with HuhQueue still show in the queue’s Sent tab.</Empty>
+  if (!supported) return <Empty icon={Images} title="History isn’t available for this network">Posts you publish with HuhbyteAI still show in the queue’s Sent tab.</Empty>
   if (!items.length) return <Empty icon={Images} title="No posts yet">Nothing has been posted on @{ch.username} yet.</Empty>
   const types = fl.list('type'), q = (fl.f.q || '').toLowerCase()
   const shown = items.filter((m) => (!types.length || types.includes(histType(m))) && (!q || (m.caption || '').toLowerCase().includes(q)))
   return (
     <div className="space-y-4" data-testid="channel-history">
-      <div className="flex items-center gap-2 text-sm text-muted"><span>Everything on @{ch.username}, newest first - including posts made outside HuhQueue.</span>
+      <div className="flex items-center gap-2 text-sm text-muted"><span>Everything on @{ch.username}, newest first - including posts made outside HuhbyteAI.</span>
         <Button size="sm" variant="ghost" className="ml-auto" loading={busy} onClick={() => load()} data-testid="history-refresh"><RefreshCw className="size-3.5" />Refresh</Button></div>
       <FilterBar fl={fl} fields={['type', 'q']} page="history" />
       {!shown.length && <Empty icon={Images} title="No posts match these filters"><Button data-testid="channel-tabs-clear-filters" variant="outline" onClick={fl.clear}>Clear filters</Button></Empty>}

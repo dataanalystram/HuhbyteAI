@@ -178,7 +178,7 @@ def test_seo_share_and_branding(api, edge):
                              "share_button": True, "hide_branding": True})
     html = edge.get("/bio/ada").text
     assert "<title>Ada | AI</title>" in html and 'property="og:image" content="https://huhbyte.ai/og.png"' in html
-    assert 'aria-label="Share this page"' in html and "x.com/intent/post" in html and "Made with HuhQueue" not in html
+    assert 'aria-label="Share this page"' in html and "x.com/intent/post" in html and "Made with HuhbyteAI" not in html
     assert api.patch(f"/api/bio/{p['id']}", {"settings": {"og_image": "javascript:x"}}).status_code == 400
 
 

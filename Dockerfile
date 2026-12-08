@@ -1,7 +1,12 @@
-# HuhQueue in one container: UI + REST API on 8787, public edge (media + OAuth callbacks) on 8788, worker in-process.
+# HuhbyteAI in one container: UI + REST API on 8787, public edge (media + OAuth callbacks) on 8788, worker in-process.
 #   docker compose up -d        (see docker-compose.yml)
 # Data (SQLite, media, the generated token key) lives in the /data volume - back it up, keep it across upgrades.
 FROM python:3.12-slim
+LABEL org.opencontainers.image.title="HuhbyteAI" \
+      org.opencontainers.image.description="Free, open-source, self-hosted social media scheduler and link-in-bio (Buffer + Linktree alternative)" \
+      org.opencontainers.image.url="https://huhbyteai.com" \
+      org.opencontainers.image.source="https://github.com/dataanalystram/HuhbyteAI" \
+      org.opencontainers.image.licenses="MIT"
 
 # ffmpeg/ffprobe: video end cards and duration probes (optional features, small enough to always include)
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
@@ -9,6 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY huhqueue ./huhqueue
+# the user guides (Docs section, /docs/*.md, /llms-full.txt) ship inside the package
+COPY docs/user ./huhqueue/docs_user
 RUN pip install --no-cache-dir . && useradd --create-home --uid 1000 huhq && mkdir -p /data && chown huhq /data
 
 USER huhq

@@ -75,7 +75,7 @@ def test_03_settings_bulk_channel_edit(page, server):
     T(page, "bulk-ch-timezone").fill("America/New_York")
     T(page, "bulk-ch-link_shortening").select_option("on")
     T(page, "bulk-ch-day-6").click()
-    T(page, "bulk-ch-apply").click(); toast(page, "Updated 2 channel")
+    T(page, "bulk-ch-apply").click(); ask_ok(page); toast(page, "Updated 2 channel")
     for ch in api(page, "GET", "/api/channels"):
         assert ch["timezone"] == "America/New_York"
         st = api(page, "GET", f"/api/channels/{ch['id']}/settings")
@@ -86,7 +86,10 @@ def test_04_notification_switches_and_test(page, server):
     goto(page, server, "/settings?section=notifications")
     T(page, "settings-notifications").wait_for()
     assert T(page, "notify-test").is_disabled()
-    T(page, "notify-webhook").fill(server["base"] + "/api/health")
+    # The notification webhook is owner-set, so it may reach loopback/LAN (allow_private), still pinned to the vetted
+    # address with no redirects. Use the loopback literal: the suite's fake resolver answers every *name* with a
+    # public test address (tests/conftest.py), so "localhost" would be pinned there and the send would time out.
+    T(page, "notify-webhook").fill(server["base"].replace("//localhost:", "//127.0.0.1:") + "/api/health")
     T(page, "notify-save").click(); toast(page, "Saved")
     T(page, "notify-test").click(); toast(page, "Test sent")
     T(page, "notify-kind-failed").click(); toast(page, "Saved")

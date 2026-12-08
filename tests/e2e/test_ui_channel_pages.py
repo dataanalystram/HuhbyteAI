@@ -3,7 +3,7 @@ empty slots, planned grid with reorder),
 Community (Comments · Mentions, bulk resolve, bulk reply with a saved reply, AI reply, emoji, Start a post),
 Insights (ranges, summary, takeaways, CSV, share as post), Posting schedule (goal, day off, generate) and Settings
 (notify default, UTM, queue actions with in-app confirm). Uses the demo network only."""
-from .conftest import PASSWORD, T, api, goto, toast
+from .conftest import PASSWORD, T, api, goto, toast, close_composer
 
 
 def test_00_login_and_seed(page, server):
@@ -83,7 +83,7 @@ def test_01b_publish_view_slots_grid(page, server):
     T(page, "queue-view-list").click()
     T(page, "empty-slot").first.click()
     T(page, "composer").wait_for()
-    T(page, "composer-close").click()
+    close_composer(page)
 
 
 def test_02_community_comments_bulk_ai_start_post(page, server):
@@ -125,7 +125,7 @@ def test_02_community_comments_bulk_ai_start_post(page, server):
     T(page, "comment-start-post").first.click()
     T(page, "composer").wait_for()
     assert text in T(page, "composer-caption").input_value()
-    T(page, "composer-close").click()
+    close_composer(page)
 
 
 def test_03_mentions_tab(page, server):
@@ -156,7 +156,7 @@ def test_04_insights_tab(page, server):
     T(page, "channel-insights-share").click()
     T(page, "composer").wait_for()
     assert "@pages_demo" in T(page, "composer-caption").input_value()
-    T(page, "composer-close").click()
+    close_composer(page)
 
 
 def test_05_schedule_and_settings(page, server):

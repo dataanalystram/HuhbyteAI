@@ -28,7 +28,7 @@ SCOPES = {
     "comments": "Reply to / resolve comments",
     "admin": "Connect channels, change settings, manage tokens",
 }
-from .actions import mcp_tool_names  # noqa: E402  (the registry is the one source of truth)
+from .actions import mcp_tool_aliases, mcp_tool_names  # noqa: E402  (the registry is the one source of truth)
 
 
 def clean_tools(tools) -> list[str]:
@@ -36,7 +36,10 @@ def clean_tools(tools) -> list[str]:
     module is imported, so never cache the list). Unknown names are an error: silently dropping them would turn a
     narrow allow-list into an empty one, and an empty list means every tool."""
     known = set(mcp_tool_names())
-    tools = [str(x) for x in (tools or [])]
+    if tools is not None and not isinstance(tools, (list, tuple)):
+        raise ValueError("tools must be a list of tool names")
+    alias = mcp_tool_aliases()   # an older client may still send channel_list: store the name tools/list offers
+    tools = [alias.get(str(x), str(x)) for x in (tools or [])]
     bad = [x for x in tools if x not in known]
     if bad:
         raise ValueError(f"unknown MCP tool(s): {', '.join(bad[:5])}")
@@ -85,9 +88,11 @@ def required_scope(method: str, path: str) -> str:
         return "admin"
     if path.endswith(("/publish-now", "/retry")) or path.startswith("/api/worker"):
         return "publish"
-    if path in ("/api/validate", "/api/suggest-format") or (path.startswith("/api/bio/") and path.endswith("/preview")):
+    if path in ("/api/validate", "/api/suggest-format", "/api/compose/preflight", "/api/compose/unfurl") or (path.startswith("/api/bio/") and path.endswith("/preview")):
         return "read"
-    if path.startswith("/api/comments"):
+    if path.startswith("/api/contacts/") and path.rstrip("/").endswith("/erase"):
+        return "admin"     # GDPR erase: owners/admins only
+    if path.startswith(("/api/comments", "/api/inbox")):
         return "comments"
     return "write"
 
@@ -125,6 +130,9 @@ def verify_password(pw: str, stored: str) -> bool:
         return hmac.compare_digest(dk.hex(), dk_hex)
     except Exception:
         return False
+
+
+TOKEN_PREFIX_LEN = 11   # "hq_" + 8 chars shown in the UI; only the SHA-256 of the whole token is stored
 
 
 class Auth:
@@ -297,9 +305,12 @@ class Auth:
                    limits: dict | None = None) -> tuple[ApiToken, str]:
         scopes = [x for x in (scopes or ["read", "write", "publish", "comments"]) if x in SCOPES]
         tools = clean_tools(tools)
-        raw = "hq_" + secrets.token_urlsafe(32)
         with self.core.db.session() as s:
-            row = ApiToken(name=name or "token", token_hash=hashlib.sha256(raw.encode()).hexdigest(), prefix=raw[:7],
+            for _ in range(8):   # prefix is unique (uq_api_tokens_prefix); 8 random chars almost never collide
+                raw = "hq_" + secrets.token_urlsafe(32)
+                if not s.scalar(select(ApiToken.id).where(ApiToken.prefix == raw[:TOKEN_PREFIX_LEN])):
+                    break
+            row = ApiToken(name=name or "token", token_hash=hashlib.sha256(raw.encode()).hexdigest(), prefix=raw[:TOKEN_PREFIX_LEN],
                            scopes=scopes, tools=tools, require_approval=require_approval,
                            rate_per_min=max(1, int(rate_per_min)))
             row.user_id = user_id

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from huhqueue.models import Comment
 
-from .conftest import PASSWORD, T, api, goto, toast
+from .conftest import PASSWORD, T, api, goto, toast, close_composer
 
 DAY = (datetime.now(timezone.utc) + timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
 DAY_S = DAY.strftime("%Y-%m-%d")
@@ -150,7 +150,7 @@ def test_04_week_month_counts_more_timezone_click_to_schedule(page, server):
     cell.click(position={"x": 8, "y": 30})
     T(page, "composer").wait_for()
     assert T(page, "composer-datetime").input_value()
-    T(page, "composer-close").click()
+    close_composer(page)
     # posting-time markers and the No date tray
     assert count(page, "calendar-slot") > 0
     T(page, "calendar-slots-toggle").click(); wait_count(page, "calendar-slot", 0); T(page, "calendar-slots-toggle").click()

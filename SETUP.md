@@ -96,13 +96,16 @@ from step 4's **Generate token** button.
 5. Copy **Client ID** and **Client secret** → HuhbyteAI **Settings → App keys → YouTube** → Save.
 6. **Channels → YouTube → Continue to YouTube** → pick the channel → Allow.
 
-While the project is unverified, Google keeps uploads **private**; testing-mode refresh tokens also expire
-after 7 days (reconnect, or publish the consent screen to "In production").
+Since 2 Nov 2026 Google no longer locks uploads from unverified projects to **private**
+([revision history](https://developers.google.com/youtube/data/revision_history)): the visibility picked in the
+composer is used. Testing-mode refresh tokens still expire after 7 days (reconnect, or publish the consent screen to
+"In production").
 
 ## 3. X (Twitter) developer app
 
 1. <https://developer.x.com/en/portal/dashboard> → sign in as the X account → create a Project and an App
-   (the Free tier allows a small number of posts per month; check your plan's limits).
+   (the X API is pay-per-use, billed by X: buy credits and set a spending limit; see
+   <https://docs.x.com/x-api/getting-started/pricing>).
 2. App → **User authentication settings → Set up**:
    - App permissions: **Read and write**
    - Type of App: **Web App, Automated App or Bot** (confidential client)

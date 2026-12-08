@@ -286,7 +286,8 @@ FEED = """<?xml version="1.0"?><rss version="2.0"><channel><title>AI Blog</title
 
 def test_rss_new_items_once(api, core, channel, monkeypatch):
     feed = {"xml": FEED}
-    monkeypatch.setattr(core, "http", httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=feed["xml"]))))
+    from huhqueue import netguard
+    monkeypatch.setattr(netguard, "fetch", lambda url, **k: netguard.Fetched(url=url, status=200, body=feed["xml"].encode()))
     a = api.post("/api/automations", {"kind": "rss", "channel_ids": [channel["id"]],
                                       "config": {"url": "https://ai.example/rss", "backfill": 2, "template": "{title} {link}"}}).json()
     assert api.post("/api/rss/check", {"url": "https://ai.example/rss"}).json()["count"] == 2
@@ -342,3 +343,15 @@ def test_growth_actions_in_registry(api):
             "import.csv", "nav.growth"} <= ids
     r = api.post("/api/actions/link.create:run", {"input": {"url": "https://huhbyte.ai/r"}}).json()
     assert r["status"] == "done" and r["output"]["code"]
+
+
+def test_rss_feed_urls_go_through_netguard(api, core, monkeypatch):
+    """/api/rss/check returned the parsed body of any URL, so an editor could read internal pages (SSRF)."""
+    from huhqueue import netguard
+    # an internal server that would happily answer: the plain client must not be used at all
+    monkeypatch.setattr(core, "http", httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=FEED))))
+    monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: ["10.0.0.5"])
+    for url in ("http://127.0.0.1/rss", "http://169.254.169.254/latest/meta-data/", "https://intranet.example/rss",
+                "http://example.com:8080/rss", "file:///etc/passwd"):
+        r = api.post("/api/rss/check", {"url": url})
+        assert r.status_code == 400, (url, r.status_code, r.text)

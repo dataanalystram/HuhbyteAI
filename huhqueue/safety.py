@@ -205,18 +205,20 @@ class ConfirmStore:
         return True
 
 
-def preview_for(method: str, path: str, body, action_id: str) -> dict:
+def preview_for(method: str, path: str, body, action_id: str, risk: str = "public") -> dict:
     from .api.actions_api import describe
     a = reg.get(action_id) if action_id else None
     inp = body if isinstance(body, dict) else {}
-    return {"action": action_id, "title": a.title if a else f"{method} {path}", "risk": "public", "method": method,
+    return {"action": action_id, "title": a.title if a else f"{method} {path}", "risk": risk, "method": method,
             "path": path, "summary": describe(a, inp) if a else f"{method} {path}"}
 
 
 def needs_confirmation_body(preview: dict, token: str) -> dict:
+    why = ("This deletes or disconnects something and cannot be undone." if preview.get("risk") == "destructive"
+           else "This is public (it goes out to real followers).")
     return {"status": "needs_confirmation", "preview": preview, "confirm_token": token, "expires_in": CONFIRM_TTL,
-            "message": "This is public (it goes out to real followers). Show the preview to a human, then call the same "
-                       "tool again with the same arguments plus confirm_token to go ahead."}
+            "message": f"{why} Show the preview to a human, then call the same tool again with the same arguments "
+                       "plus confirm_token to go ahead."}
 
 
 # --------------------------------------------------------------------------- audit log queries

@@ -53,6 +53,19 @@ ROLE_SCOPES = {
     "viewer": ["read"],
 }
 INVITE_TTL = timedelta(days=7)
+MAX_BULK = 500          # ids / cells / emails per bulk request
+MAX_PASSWORD = 1024     # scrypt on a megabyte "password" is a cheap DoS
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+# What each role can do, for the Team screen's role guide (kept next to the rules authorize() enforces).
+ROLE_CAN = {
+    "owner": ["Everything an admin can", "Make or remove owners and admins", "Transfer ownership"],
+    "admin": ["Connect channels, change settings and app keys", "Invite and manage editors, contributors, clients, viewers",
+              "API tokens, webhooks, AI model", "Everything an editor can, on every channel"],
+    "editor": ["Create, schedule and publish posts", "Approve or reject contributors' posts", "Reply to comments"],
+    "contributor": ["Create drafts and edit their own", "Submit posts for approval (nothing goes live without an editor)"],
+    "client": ["See the calendar, queue and insights", "Leave comments on posts"],
+    "viewer": ["See the calendar, queue and insights (read only)"],
+}
 OWNER_EMAIL = "owner@huhqueue.local"
 PENDING_EMAIL = "@invite.pending"   # link-only invites get a placeholder address until the invitee picks theirs
 RECOVERY_CODES = 10
@@ -71,6 +84,34 @@ def _h(x: str) -> str:
 
 def _iso(d: datetime | None) -> str | None:
     return d.isoformat() + "Z" if d else None
+
+
+def text_arg(v, field: str, limit: int = 200) -> str:
+    """A JSON text field: None -> '', anything but a string -> 400, trimmed and length-capped."""
+    if v is None:
+        return ""
+    if not isinstance(v, str):
+        raise TeamError(f"'{field}' must be text")
+    v = v.strip()
+    if len(v) > limit:
+        raise TeamError(f"'{field}' is too long (at most {limit} characters)")
+    return v
+
+
+def valid_email(email: str) -> bool:
+    return len(email) <= 254 and bool(EMAIL_RE.fullmatch(email))
+
+
+def ids_arg(v, field: str = "ids", limit: int = MAX_BULK) -> list[str]:
+    """A bulk id list: a non-empty list of strings, de-duplicated, at most `limit`."""
+    if not isinstance(v, list) or not v:
+        raise TeamError(f"Send '{field}' as a non-empty list")
+    if any(not isinstance(x, str) or not x or len(x) > 64 for x in v):
+        raise TeamError(f"Every entry in '{field}' must be an id (text)")
+    out = list(dict.fromkeys(v))
+    if len(out) > limit:
+        raise TeamError(f"At most {limit} entries in '{field}'")
+    return out
 
 
 def make_handle(s, name: str, email: str, exclude_id: str | None = None) -> str:
@@ -172,8 +213,11 @@ def ensure_owner(s, password_hash: str) -> User:
 
 # --------------------------------------------------------------------------- invites
 def invite(s, by: Who, email: str, name: str = "", role: str = "contributor", channel_access: dict | None = None) -> tuple[User, str]:
-    email = (email or "").strip().lower()
-    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+    email = text_arg(email, "email", 254).lower()
+    name = text_arg(name, "name", 80)
+    if not isinstance(role, str):
+        raise TeamError("'role' must be one of: " + ", ".join(ROLES))
+    if email and not valid_email(email):
         raise TeamError("Enter a valid email address (or leave it empty to share a link)")
     if not email:   # a link-only invite: the person types their own email when they accept
         email = f"inv-{secrets.token_hex(6)}{PENDING_EMAIL}"
@@ -187,7 +231,7 @@ def invite(s, by: Who, email: str, name: str = "", role: str = "contributor", ch
     u = existing or User(email=email)
     u.name = (name or u.name or (email.split("@")[0] if real_email(email) else "Invited teammate")).strip()[:80]
     u.role = role
-    u.channel_access = clean_access(s, channel_access or {})
+    u.channel_access = clean_access(s, channel_access)
     u.invite_token_hash = _h(raw)
     u.invite_expires_at = utcnow() + INVITE_TTL
     u.invited_by, u.invited_by_id = by.name, by.id
@@ -209,26 +253,38 @@ def find_invite(s, raw: str) -> User:
 
 def accept_invite(s, raw: str, password: str, name: str = "", email: str = "") -> User:
     from .security import MIN_PASSWORD, hash_password
+    if not isinstance(raw, str):
+        raise TeamError("This invite link is not valid (it may have been used or revoked)", 404)
     u = find_invite(s, raw)
-    if len(password or "") < MIN_PASSWORD:
-        raise TeamError(f"Password must be at least {MIN_PASSWORD} characters")
+    check_new_password(password)
+    name = text_arg(name, "name", 80)
+    email = text_arg(email, "email", 254)
     if u.email.endswith(PENDING_EMAIL):   # link-only invite: the invitee's own sign-in email
-        email = (email or "").strip().lower()
-        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        email = email.lower()
+        if not valid_email(email):
             raise TeamError("Enter the email address you'll sign in with")
         other = s.scalar(select(User).where(User.email == email))
         if other and other.id != u.id:
             raise TeamError("Someone on the team already uses that email", 409)
         u.email = email
     u.password_hash = hash_password(password)
-    if (name or "").strip():
-        u.name = name.strip()[:80]
+    if name:
+        u.name = name
         u.handle = make_handle(s, u.name, u.email, exclude_id=u.id)
     u.accepted_at = utcnow()
     u.invite_token_hash = ""
     u.invite_expires_at = None
     s.flush()
     return u
+
+
+def check_new_password(password) -> str:
+    from .security import MIN_PASSWORD
+    if not isinstance(password, str) or len(password) < MIN_PASSWORD:
+        raise TeamError(f"Password must be at least {MIN_PASSWORD} characters")
+    if len(password) > MAX_PASSWORD:
+        raise TeamError(f"Password must be at most {MAX_PASSWORD} characters")
+    return password
 
 
 def smtp_config() -> dict | None:
@@ -266,8 +322,8 @@ def send_email(to: str, subject: str, body: str) -> tuple[bool, str]:
 
 def send_invite_email(to: str, link: str, inviter: str, role: str) -> tuple[bool, str]:
     """Email the invite link when SMTP is configured. Link-only invites (no address) are never emailed."""
-    return send_email(to, f"{inviter} invited you to HuhQueue",
-                      f"{inviter} invited you to join HuhQueue as {role}.\n\nAccept the invite (valid 7 days):\n{link}\n")
+    return send_email(to, f"{inviter} invited you to HuhbyteAI",
+                      f"{inviter} invited you to join HuhbyteAI as {role}.\n\nAccept the invite (valid 7 days):\n{link}\n")
 
 
 def email_later(to: str, subject: str, body: str) -> None:
@@ -296,9 +352,20 @@ def _owners_left(s, excluding: str) -> int:
     return len([u for u in s.scalars(select(User).where(User.role == "owner", User.disabled.is_(False))) if u.id != excluding])
 
 
-def clean_access(s, access: dict) -> dict:
+def clean_access(s, access) -> dict:
+    """A per-channel access map. Bad shapes or values answer 400; a channel that doesn't exist answers 404."""
+    if access is None:
+        return {}
+    if not isinstance(access, dict):
+        raise TeamError("'channel_access' must be an object of {channel_id: none|viewer|contributor|editor}")
+    if len(access) > MAX_BULK:
+        raise TeamError(f"At most {MAX_BULK} channels in 'channel_access'")
+    if any(not isinstance(v, str) or v not in CELL_VALUES for v in access.values()):
+        raise TeamError("Channel access must be one of: " + ", ".join(CELL_VALUES))
     ids = {c for (c,) in s.execute(select(Channel.id))}
-    return {k: v for k, v in (access or {}).items() if k in ids and v in CELL_VALUES}
+    if set(access) - ids:
+        raise TeamError("Channel not found", 404)
+    return dict(access)
 
 
 def update_member(s, by: Who, uid: str, payload: dict) -> User:
@@ -306,6 +373,10 @@ def update_member(s, by: Who, uid: str, payload: dict) -> User:
     if not u:
         raise TeamError("Member not found", 404)
     _may_touch(by, u)
+    if "role" in payload and not isinstance(payload["role"], str):
+        raise TeamError("'role' must be one of: " + ", ".join(ROLES))
+    if "disabled" in payload and not isinstance(payload["disabled"], bool):
+        raise TeamError("'disabled' must be true or false")
     if "role" in payload and payload["role"] != u.role:
         role = payload["role"]
         if role not in ROLES:
@@ -317,9 +388,12 @@ def update_member(s, by: Who, uid: str, payload: dict) -> User:
             raise TeamError("Keep at least one owner", 409)
         u.role = role
     if "channel_access" in payload:
-        u.channel_access = clean_access(s, payload["channel_access"] or {})
-    if "name" in payload and str(payload["name"] or "").strip():
-        u.name = str(payload["name"]).strip()[:80]
+        u.channel_access = clean_access(s, payload["channel_access"])
+    if "name" in payload:
+        name = text_arg(payload["name"], "name", 80)
+        if not name:
+            raise TeamError("Name can't be empty")
+        u.name = name
         u.handle = make_handle(s, u.name, u.email, exclude_id=u.id)
     if "disabled" in payload:
         if u.id == by.id:
@@ -335,9 +409,9 @@ def update_member(s, by: Who, uid: str, payload: dict) -> User:
 
 def remove_member(s, by: Who, uid: str) -> None:
     from .models import ApiToken
-    u = s.get(User, uid)
+    u = s.get(User, uid) if isinstance(uid, str) else None
     if not u:
-        return
+        raise TeamError("Member not found", 404)
     _may_touch(by, u)
     if u.id == by.id:
         raise TeamError("You can't remove yourself", 403)
@@ -358,6 +432,75 @@ def revoke_sessions(s, uid: str, keep: str | None = None) -> int:
     return n
 
 
+def transfer_ownership(s, by: Who, uid: str) -> User:
+    """Make another active teammate an owner and step down to admin (the caller must be an owner)."""
+    if by.role != "owner":
+        raise TeamError("Only an owner can transfer ownership", 403)
+    u = s.get(User, uid) if isinstance(uid, str) else None
+    if not u:
+        raise TeamError("Member not found", 404)
+    if u.id == by.id:
+        raise TeamError("Pick someone else to take over")
+    if u.disabled or not u.accepted_at:
+        raise TeamError("Only an active teammate who has accepted their invite can become the owner", 409)
+    me = s.get(User, by.id)
+    u.role, u.channel_access = "owner", {}
+    me.role = "admin"
+    s.flush()
+    return u
+
+
+def set_cells(s, by: Who, cells) -> list[dict]:
+    """Bulk edit the access matrix: [{user_id, channel_id, value}] where value is a cell or '' (role default).
+    Unknown people or channels answer 404 before anything changes; per-person refusals are reported per cell."""
+    if not isinstance(cells, list) or not cells:
+        raise TeamError("Send 'cells' as a non-empty list of {user_id, channel_id, value}")
+    if len(cells) > MAX_BULK:
+        raise TeamError(f"At most {MAX_BULK} cells per request")
+    for c in cells:
+        if not isinstance(c, dict) or not all(isinstance(c.get(k), str) for k in ("user_id", "channel_id", "value")):
+            raise TeamError("Each cell is {user_id, channel_id, value} (all text)")
+        if c["value"] not in CELL_VALUES and c["value"] != "":
+            raise TeamError("A cell value must be '' (role default) or one of: " + ", ".join(CELL_VALUES))
+    users = {u.id: u for u in s.scalars(select(User).where(User.id.in_({c["user_id"] for c in cells})))}
+    chans = {c for (c,) in s.execute(select(Channel.id).where(Channel.id.in_({c["channel_id"] for c in cells})))}
+    if len(users) != len({c["user_id"] for c in cells}) or len(chans) != len({c["channel_id"] for c in cells}):
+        raise TeamError("Member or channel not found", 404)
+    out = []
+    for c in cells:
+        u = users[c["user_id"]]
+        row = {"user_id": u.id, "channel_id": c["channel_id"], "ok": True}
+        try:
+            _may_touch(by, u)
+            if u.role in ("owner", "admin"):
+                raise TeamError("Owners and admins always have full access to every channel")
+            acc = dict(u.channel_access or {})
+            if c["value"]:
+                acc[c["channel_id"]] = c["value"]
+            else:
+                acc.pop(c["channel_id"], None)
+            u.channel_access = acc
+        except TeamError as e:
+            row.update(ok=False, error=str(e))
+        out.append(row)
+    s.flush()
+    return out
+
+
+def delete_self(s, by: Who) -> None:
+    """Delete your own account (sessions and tokens too). The last owner has to transfer ownership first."""
+    from .models import ApiToken
+    u = s.get(User, by.id)
+    if not u:
+        raise TeamError("Member not found", 404)
+    if u.role == "owner" and not _owners_left(s, u.id):
+        raise TeamError("You're the only owner - transfer ownership to someone else first", 409)
+    revoke_sessions(s, u.id)
+    for t in s.scalars(select(ApiToken).where(ApiToken.user_id == u.id)):
+        s.delete(t)
+    s.delete(u)
+
+
 # --------------------------------------------------------------------------- TOTP 2FA
 def totp_begin(core, s, uid: str) -> dict:
     import pyotp
@@ -366,7 +509,7 @@ def totp_begin(core, s, uid: str) -> dict:
         raise TeamError("Two-factor is already on - turn it off first to re-enrol", 409)
     secret = pyotp.random_base32()
     u.totp_secret_enc = core.cipher.encrypt(secret)
-    uri = pyotp.TOTP(secret).provisioning_uri(name=u.email, issuer_name="HuhQueue")
+    uri = pyotp.TOTP(secret).provisioning_uri(name=u.email, issuer_name="HuhbyteAI")
     return {"secret": secret, "otpauth_uri": uri, "qr": qr_data_uri(uri)}
 
 
@@ -378,9 +521,19 @@ def qr_data_uri(text: str) -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def new_recovery_codes() -> tuple[list[str], list[str]]:
+RECOVERY_HASH = "h1$"   # HMAC-SHA256 keyed with the instance secret; bare 64-hex = legacy unkeyed SHA-256
+
+
+def recovery_hash(core, code: str) -> str:
+    """Recovery codes carry 48 bits, too few for an unkeyed fast hash (a leaked database could be brute-forced), so
+    they are HMAC'd with a key derived from the instance secret, which never lives in the database."""
+    key = hashlib.sha256(b"huhq-recovery|" + core.cipher.key).digest()
+    return RECOVERY_HASH + hmac.new(key, (code or "").lower().encode(), hashlib.sha256).hexdigest()
+
+
+def new_recovery_codes(core) -> tuple[list[str], list[str]]:
     codes = [f"{secrets.token_hex(3)}-{secrets.token_hex(3)}" for _ in range(RECOVERY_CODES)]
-    return codes, [_h(c) for c in codes]
+    return codes, [recovery_hash(core, c) for c in codes]
 
 
 def verify_totp(core, s, u: User, code: str) -> bool:
@@ -401,10 +554,14 @@ def verify_totp(core, s, u: User, code: str) -> bool:
                 s.merge(KV(key=f"totp_step:{u.id}", value={"step": step}))
                 return True
         return False
-    h = _h(code.lower())
-    if u.totp_enabled and h in (u.recovery_hashes or []):
-        u.recovery_hashes = [x for x in u.recovery_hashes if x != h]
-        return True
+    if not u.totp_enabled or not code:
+        return False
+    stored = list(u.recovery_hashes or [])
+    for h in (recovery_hash(core, code), _h(code.lower())):   # keyed, then legacy codes issued before 0020
+        hit = next((x for x in stored if isinstance(x, str) and hmac.compare_digest(x, h)), None)
+        if hit:
+            u.recovery_hashes = [x for x in stored if x != hit]
+            return True
     return False
 
 
@@ -416,13 +573,15 @@ def totp_enable(core, s, uid: str, code: str) -> list[str]:
         raise TeamError("Start the setup first")
     if not verify_totp(core, s, u, code):
         raise TeamError("That code didn't match - check your phone's clock and use the newest code")
-    codes, hashes = new_recovery_codes()
+    codes, hashes = new_recovery_codes(core)
     u.totp_enabled, u.recovery_hashes = True, hashes
     return codes
 
 
 def totp_disable(s, uid: str) -> None:
     u = s.get(User, uid)
+    if u is None:
+        raise TeamError("Member not found", 404)
     u.totp_enabled, u.totp_secret_enc, u.recovery_hashes = False, "", []
     row = s.get(KV, f"totp_step:{uid}")
     if row:
@@ -448,14 +607,18 @@ def notify_mentions(s, text: str, by: str, target_id: str | None, by_id: str | N
 
 
 def notify_user(s, user_id: str | None, message: str, target_id: str | None = None, channel_id: str | None = None,
-                kind: str = "approval", level: str = "info") -> None:
-    """A bell notification for one teammate (plus an email when SMTP is configured)."""
-    if not user_id:
-        return
-    s.add(Event(level=level, kind=kind, message=message, notify=True, target_id=target_id, channel_id=channel_id, user_id=user_id))
+                kind: str = "approval", level: str = "info", sub: str = "") -> None:
+    """A bell notification for one teammate (plus an email when SMTP is configured and they want one for this kind)."""
+    if not user_id or not isinstance(user_id, str) or s.get(User, user_id) is None:
+        return   # no teammate (removed): events.user_id is a foreign key, and NULL would mean "everyone"
+    from .services.events import clean_kind
+    kind, level = clean_kind(kind, level)
+    s.add(Event(level=level, kind=kind, message=message, notify=True, target_id=target_id, channel_id=channel_id, user_id=user_id,
+                sub=sub))
     u = s.get(User, user_id)
-    if u and not u.disabled:
-        email_later(u.email, f"HuhQueue: {message[:70]}", f"{message}\n\nOpen HuhQueue to see it.\n")
+    from .services.notify_prefs import wants_email
+    if u and not u.disabled and wants_email(s, user_id, kind):
+        email_later(u.email, f"HuhbyteAI: {message[:70]}", f"{message}\n\nOpen HuhbyteAI to see it and change which emails you get (bell › Preferences).\n")
 
 
 def approvers(s, channel_id: str | None) -> list[User]:
@@ -474,7 +637,7 @@ def notify_approvers(s, t, by: str, by_id: str | None) -> list[str]:
     for u in approvers(s, t.channel_id):
         if u.id != by_id:
             notify_user(s, u.id, f"{by} asked for approval{ch}: “{(t.caption_override or t.post.caption or '')[:80]}”",
-                        t.id, t.channel_id, kind="approval")
+                        t.id, t.channel_id, kind="approval", sub="requested")
             hit.append(u.id)
     return hit
 
@@ -498,7 +661,21 @@ def notify_note(s, post, text: str, by: str, by_id: str | None, skip: list[str])
 # --------------------------------------------------------------------------- request authorization
 SELF_SERVICE = ("/api/auth/", "/api/account", "/api/me", "/api/notifications", "/api/team/directory", "/api/actions",
                 "/api/assistant/", "/api/health")
+# GETs that are still owner/admin only: token names and prefixes, the audit trail, webhook URLs and signing info,
+# app keys, the AI provider settings and the tunnel.
+MANAGER_READS = ("/api/tokens", "/api/audit", "/api/webhooks", "/api/app-keys", "/api/ai/settings", "/api/tunnel")
 FILTERED_LISTS = ("/api/channels", "/api/posts", "/api/comments")
+
+
+def self_service(path: str) -> bool:
+    """Routes every signed-in teammate may use on themselves. Matched by whole path segments: a bare prefix test let
+    "/api/me" also match "/api/media..." and "/api/media-folders", which skipped the role check for the whole library."""
+    for p in SELF_SERVICE:
+        if p.endswith("/") and path.startswith(p):
+            return True
+        if path == p or path.startswith(p + "/"):
+            return True
+    return False
 NOTE_PATH = re.compile(r"^/api/posts/[^/]+/notes(/[^/]+)?$")
 
 
@@ -550,6 +727,10 @@ def involved_channels(s, path: str, query: dict, body) -> tuple[list[str], list[
                     chans += [c.id for c in resolve_channels(s, ids)]
                 except Exception:
                     chans += [str(x) for x in ids]
+        # per-network variants name channels too: /api/posts and the composer take channels[] without channel_ids
+        for spec in body.get("channels") or [] if isinstance(body.get("channels"), list) else []:
+            if isinstance(spec, dict) and spec.get("channel_id"):
+                chans.append(str(spec["channel_id"]))
         if path in ("/api/bulk", "/api/bulk/approve"):
             for tid in body.get("ids") or []:
                 c, st = _target(s, str(tid))
@@ -564,7 +745,7 @@ def involved_channels(s, path: str, query: dict, body) -> tuple[list[str], list[
 
 def authorize(s, who: Who, method: str, path: str, query: dict, body, scope: str) -> Decision:
     """May this teammate make this request? The guard middleware runs it for every session and user-bound token."""
-    if path.startswith(SELF_SERVICE):
+    if self_service(path):
         return Decision()
     if path.startswith("/api/team"):
         return Decision() if who.manager else _deny("Only owners and admins manage the team")
@@ -572,6 +753,8 @@ def authorize(s, who: Who, method: str, path: str, query: dict, body, scope: str
         return Decision() if who.manager else _deny("Only owners and admins can see the waitlist")
     role = who.role
     read = method in ("GET", "HEAD", "OPTIONS")
+    if read and path.startswith(MANAGER_READS) and not who.manager:   # these lists hold other people's secrets
+        return _deny("Only owners and admins can see this")
     # ---- what the request needs, role-wide
     if who.manager:
         need = None

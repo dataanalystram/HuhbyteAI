@@ -8,6 +8,7 @@ from __future__ import annotations
 from fastapi import Body, FastAPI, HTTPException
 
 from .. import actions as reg
+from . import inputs
 from ..actions import B, I, S, Action
 from ..connectors.base import THREAD_MAX_PARTS, split_thread, utf16_len
 
@@ -16,16 +17,22 @@ def add_thread_routes(app: FastAPI, core) -> None:
     @app.post("/api/threads/split", tags=["threads"])
     def thread_split(payload: dict = Body(...)):
         """Split a long text into thread posts that each fit the network (X counts links as 23 and emoji as 2)."""
-        provider = payload.get("provider") or "x"
+        provider = inputs.text(payload, "provider") or "x"
+        text = inputs.text(payload, "text")
         conn = core.connectors.get(provider)
         if not conn or not conn.capabilities.get("threads"):
             raise HTTPException(400, f"{provider} does not take threads")
-        limit = int(payload.get("limit") or conn.capabilities.get("thread_limit") or conn.caption_limit)
+        try:
+            limit = int(payload.get("limit") or conn.capabilities.get("thread_limit") or conn.caption_limit)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "'limit' must be a whole number") from None
+        if not 20 <= limit <= 100_000:
+            raise HTTPException(400, "'limit' must be between 20 and 100000")
         if provider == "x":
             from ..connectors.x import weighted_len as length
         else:
             length = utf16_len
-        parts = split_thread(payload.get("text") or "", limit, length, bool(payload.get("numbering")))
+        parts = split_thread(text, limit, length, bool(payload.get("numbering")))
         if len(parts) > THREAD_MAX_PARTS:
             raise HTTPException(400, f"That makes {len(parts)} posts - a thread can have at most {THREAD_MAX_PARTS}")
         return {"parts": parts, "count": len(parts), "limit": limit,

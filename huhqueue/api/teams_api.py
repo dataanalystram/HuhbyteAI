@@ -5,15 +5,22 @@ except the read-only teammate directory used for @mentions.
 """
 from __future__ import annotations
 
+import json
+import re
+from datetime import datetime
+
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 
 from .. import actions as reg
 from .. import teams
-from ..actions import B, O, S, Action
+from ..actions import B, O, S, SA, Action
 from ..models import Channel, User, UserSession
-from ..security import SESSION_COOKIE, verify_password
+from ..security import CSRF_COOKIE, SESSION_COOKIE, verify_password
+
+MAX_EXPORT_ROWS = 20000
+EMAIL_SPLIT = re.compile(r"[\s,;]+")
 
 
 def _err(status: int, message: str, **extra) -> JSONResponse:
@@ -43,7 +50,8 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
             members = [teams.member_dict(u) for u in s.scalars(select(User).order_by(User.created_at))]
             chans = [{"id": c.id, "provider": c.provider, "username": c.username, "avatar_url": c.avatar_url}
                      for c in s.scalars(select(Channel).order_by(Channel.created_at))]
-        return {"members": members, "channels": chans, "roles": [{"id": r, "label": teams.ROLE_LABELS[r]} for r in teams.ROLES],
+        return {"members": members, "channels": chans,
+                "roles": [{"id": r, "label": teams.ROLE_LABELS[r], "can": teams.ROLE_CAN[r]} for r in teams.ROLES],
                 "cells": list(teams.CELL_VALUES), "me": who.to_dict(), "smtp": bool(teams.smtp_config())}
 
     @app.post("/api/team/invites", tags=["team"])
@@ -67,7 +75,9 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
             u = s.get(User, uid)
             if not u or u.accepted_at:
                 raise teams.TeamError("No pending invite for that person", 404)
-            u2, raw = teams.invite(s, who, u.email, u.name, u.role, u.channel_access)
+            live = {c for (c,) in s.execute(select(Channel.id))}   # a channel removed since the invite is dropped
+            access = {k: v for k, v in (u.channel_access or {}).items() if k in live}
+            u2, raw = teams.invite(s, who, u.email, u.name, u.role, access)
             out = teams.member_dict(u2)
         link = f"{_base(request)}/#/invite/{raw}"
         sent, err = teams.send_invite_email(out["email"], link, who.name, out["role"]) if out["email"] else (False, "")
@@ -100,6 +110,103 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
                               kind="security", level="warning")
         return {"ok": True}
 
+    @app.post("/api/team/invites/bulk", tags=["team"])
+    def team_invite_bulk(request: Request, payload: dict = Body(...)):
+        """Invite several people at once: 'emails' as a list or pasted text (commas, spaces or new lines)."""
+        who = me(request)
+        raw = payload.get("emails")
+        if isinstance(raw, str):
+            raw = [x for x in EMAIL_SPLIT.split(raw) if x]
+        if not isinstance(raw, list) or not raw or any(not isinstance(x, str) for x in raw):
+            raise teams.TeamError("Send 'emails' as a list of addresses (or pasted text)")
+        emails = list(dict.fromkeys(x.strip().lower() for x in raw if x.strip()))
+        if len(emails) > teams.MAX_BULK:
+            raise teams.TeamError(f"At most {teams.MAX_BULK} addresses per request")
+        role = payload.get("role", "contributor")
+        if not isinstance(role, str) or role not in teams.ROLES:
+            raise teams.TeamError("'role' must be one of: " + ", ".join(teams.ROLES))
+        send = payload.get("send_email", True)
+        if not isinstance(send, bool):
+            raise teams.TeamError("'send_email' must be true or false")
+        with core.db.session() as s:
+            teams._may_assign(who, role)
+            access = teams.clean_access(s, payload.get("channel_access"))
+        results = []
+        for email in emails:
+            row = {"email": email, "ok": True}
+            if not teams.valid_email(email):
+                row.update(ok=False, error="Not a valid email address")
+                results.append(row)
+                continue
+            try:
+                with core.db.session() as s:
+                    u, tok = teams.invite(s, who, email, "", role, access)
+                    row["member"] = teams.member_dict(u)
+                row["invite_url"] = f"{_base(request)}/#/invite/{tok}"
+                if send:
+                    teams.email_later(email, f"{who.name} invited you to HuhbyteAI",
+                                      f"{who.name} invited you to join HuhbyteAI as {role}.\n\nAccept the invite (valid 7 days):\n{row['invite_url']}\n")
+            except teams.TeamError as e:
+                row.update(ok=False, error=str(e))
+            results.append(row)
+        ok = sum(1 for r in results if r["ok"])
+        return {"ok": ok == len(results), "count": ok, "failed": len(results) - ok, "results": results,
+                "emailed": bool(send and teams.smtp_config())}
+
+    @app.post("/api/team/members/bulk", tags=["team"])
+    def team_members_bulk(request: Request, payload: dict = Body(...)):
+        """One change for many teammates: action = role (with 'role'), remove, disable or enable."""
+        who = me(request)
+        ids = teams.ids_arg(payload.get("ids"))
+        action = payload.get("action")
+        if action not in ("role", "remove", "disable", "enable"):
+            raise teams.TeamError("'action' must be one of: role, remove, disable, enable")
+        role = payload.get("role")
+        if action == "role" and (not isinstance(role, str) or role not in teams.ROLES):
+            raise teams.TeamError("'role' must be one of: " + ", ".join(teams.ROLES))
+        with core.db.session() as s:
+            found = {u for (u,) in s.execute(select(User.id).where(User.id.in_(ids)))}
+        if len(found) != len(ids):
+            raise teams.TeamError("Member not found", 404)
+        results = []
+        for uid in ids:
+            row = {"id": uid, "ok": True}
+            try:
+                with core.db.session() as s:
+                    if action == "remove":
+                        teams.remove_member(s, who, uid)
+                    elif action == "role":
+                        teams.update_member(s, who, uid, {"role": role})
+                    else:
+                        teams.update_member(s, who, uid, {"disabled": action == "disable"})
+            except teams.TeamError as e:
+                row.update(ok=False, error=str(e))
+            results.append(row)
+        ok = sum(1 for r in results if r["ok"])
+        return {"ok": ok == len(results), "count": ok, "failed": len(results) - ok, "results": results}
+
+    @app.post("/api/team/access/bulk", tags=["team"])
+    def team_access_bulk(request: Request, payload: dict = Body(...)):
+        """Bulk edit the per-channel access matrix (a selected row, column or block of cells)."""
+        who = me(request)
+        with core.db.session() as s:
+            results = teams.set_cells(s, who, payload.get("cells"))
+        ok = sum(1 for r in results if r["ok"])
+        return {"ok": ok == len(results), "count": ok, "failed": len(results) - ok, "results": results}
+
+    @app.post("/api/team/transfer-ownership", tags=["team"])
+    def team_transfer(request: Request, payload: dict = Body(...)):
+        """Hand the workspace to another teammate: they become an owner, you become an admin. Needs your password or 2FA code."""
+        who = me(request)
+        uid = payload.get("user_id")
+        if not isinstance(uid, str) or not uid:
+            raise teams.TeamError("Send the new owner as 'user_id'")
+        with core.db.session() as s:
+            _reauth(s, who, payload)
+            u = teams.transfer_ownership(s, who, uid)
+            teams.notify_user(s, u.id, f"{who.name} made you the owner of this HuhbyteAI workspace", kind="team", level="success")
+            return {"ok": True, "member": teams.member_dict(u), "you": "admin"}
+
     @app.get("/api/team/directory", tags=["team"])
     def team_directory():
         """Teammates you can @mention (any signed-in role)."""
@@ -121,7 +228,8 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
         with core.db.session() as s:
             u = teams.accept_invite(s, token, payload.get("password", ""), payload.get("name", ""), payload.get("email", ""))
             if u.invited_by_id:
-                teams.notify_user(s, u.invited_by_id, f"{u.name} accepted your invite and joined as {u.role}", kind="team", level="success")
+                teams.notify_user(s, u.invited_by_id, f"{u.name} accepted your invite and joined as {u.role}", kind="team", level="success",
+                                  sub="accepted")
             uid, out = u.id, teams.member_dict(u)
         return set_session(JSONResponse({"ok": True, "member": out}), uid, request)
 
@@ -138,13 +246,16 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
         who = me(request)
         with core.db.session() as s:
             u = s.get(User, who.id)
-            if "name" in payload and str(payload["name"]).strip():
-                u.name = str(payload["name"]).strip()[:80]
+            if "name" in payload:
+                name = teams.text_arg(payload["name"], "name", 80)
+                if not name:
+                    raise teams.TeamError("Name can't be empty")
+                u.name = name
                 u.handle = teams.make_handle(s, u.name, u.email, exclude_id=u.id)
             if "email" in payload:
-                email = str(payload["email"] or "").strip().lower()
-                if "@" not in email:
-                    raise teams.TeamError("Enter a valid email address")
+                email = teams.text_arg(payload["email"], "email", 254).lower()
+                if not teams.valid_email(email):
+                    raise teams.TeamError("Enter a valid email address, like you@example.com")
                 other = s.scalar(select(User).where(User.email == email))
                 if other and other.id != u.id:
                     raise teams.TeamError("Someone on the team already uses that email", 409)
@@ -166,17 +277,22 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
 
     def _reauth(s, who, payload) -> None:
         u = s.get(User, who.id)
-        pw, code = str(payload.get("password") or ""), str(payload.get("code") or "")
+        pw, code = payload.get("password") or "", payload.get("code") or ""
+        if not isinstance(pw, str) or not isinstance(code, str) or len(pw) > teams.MAX_PASSWORD or len(code) > 64:
+            raise teams.TeamError("'password' and 'code' must be text")
         if pw and verify_password(pw, u.password_hash or ""):
             return
         if code and teams.verify_totp(core, s, u, code):
             return
-        raise teams.TeamError("Confirm with your password or a current 2FA code", 401)
+        # 403, not 401: you are signed in; a 401 would make the app sign you out over a typo
+        raise teams.TeamError("That password or code didn't match - confirm with your password or a current 2FA code", 403)
 
     @app.post("/api/account/2fa/disable", tags=["account"])
     def twofa_disable(request: Request, payload: dict = Body(...)):
         who = me(request)
         with core.db.session() as s:
+            if not s.get(User, who.id).totp_enabled:
+                raise teams.TeamError("Two-factor is already off", 409)
             _reauth(s, who, payload)
             teams.totp_disable(s, who.id)
         return {"ok": True}
@@ -189,7 +305,7 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
             if not u.totp_enabled:
                 raise teams.TeamError("Turn on two-factor first")
             _reauth(s, who, payload)
-            codes, hashes = teams.new_recovery_codes()
+            codes, hashes = teams.new_recovery_codes(core)
             u.recovery_hashes = hashes
         return {"ok": True, "recovery_codes": codes}
 
@@ -219,6 +335,50 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
             n = teams.revoke_sessions(s, who.id, keep=who.session_id)
         return {"ok": True, "revoked": n}
 
+    @app.get("/api/account/export", tags=["account"])
+    def account_export(request: Request):
+        """Download your data as JSON. Owners and admins also get the workspace: settings, libraries, channels
+        (never their tokens), posts and ideas. No password hashes, tokens, app keys or 2FA secrets are included."""
+        from ..models import KV, Idea, Post
+        who = me(request)
+        out = {"kind": "huhqueue.export", "version": 1, "exported_at": datetime.utcnow().isoformat() + "Z"}
+        with core.db.session() as s:
+            u = s.get(User, who.id)
+            out["account"] = teams.member_dict(u)
+            out["account"]["sessions"] = len(list(s.scalars(select(UserSession.id).where(
+                UserSession.user_id == u.id, UserSession.revoked_at.is_(None)))))
+            if who.manager:
+                secretish = ("ai", "app_keys", "auth")
+                prefs = core.prefs()
+                out["settings"] = {k: v for k, v in prefs.items() if not any(x in k for x in ("secret", "key", "webhook"))}
+                out["libraries"] = {r.key[4:]: (r.value or {}).get("items", []) for r in s.scalars(select(KV).where(KV.key.like("lib:%")))
+                                    if r.key not in secretish}
+                out["channels"] = [{"id": c.id, "provider": c.provider, "username": c.username, "timezone": c.timezone,
+                                    "daily_limit": c.daily_limit, "paused": c.paused,
+                                    "slots": [{"weekday": x.weekday, "time": x.time} for x in c.slots]}
+                                   for c in s.scalars(select(Channel).order_by(Channel.created_at))]
+                out["posts"] = [{"id": p.id, "caption": p.caption, "tags": p.tags or [], "created_at": teams._iso(p.created_at),
+                                 "targets": [{"id": t.id, "channel_id": t.channel_id, "status": t.status,
+                                              "scheduled_at": teams._iso(t.scheduled_at), "published_at": teams._iso(t.published_at),
+                                              "permalink": t.permalink} for t in p.targets]}
+                                for p in s.scalars(select(Post).order_by(Post.created_at.desc()).limit(MAX_EXPORT_ROWS))]
+                out["ideas"] = [{"id": i.id, "title": i.title, "body": i.body, "column": i.column, "tags": i.tags or []} for i in s.scalars(select(Idea).limit(MAX_EXPORT_ROWS))]
+        body = json.dumps(out, indent=2, default=str)
+        name = f"huhqueue-export-{datetime.utcnow():%Y%m%d}.json"
+        return Response(body, media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.post("/api/account/delete", tags=["account"])
+    def account_delete(request: Request, payload: dict = Body(...)):
+        """Delete your own account, sessions and tokens (needs your password or a 2FA code). The last owner can't."""
+        who = me(request)
+        with core.db.session() as s:
+            _reauth(s, who, payload)
+            teams.delete_self(s, who)
+        r = JSONResponse({"ok": True})
+        r.delete_cookie(SESSION_COOKIE)
+        r.delete_cookie(CSRF_COOKIE)
+        return r
+
 
 # --------------------------------------------------------------------------------------------- registry entries
 _SEC = dict(scope="admin", risk="secret")
@@ -234,6 +394,18 @@ for _a in (
            ui="Settings › Team › Remove", **_SEC),
     Action("team.member_reset_2fa", "Turn off a teammate's 2FA (lost phone)", "POST", "/api/team/members/{id}/reset-2fa", {"id": S}, ("id",),
            ui="Settings › Team", **_SEC),
+    Action("team.invite_bulk", "Invite several people at once (pasted emails, one role)", "POST", "/api/team/invites/bulk",
+           {"emails": {"type": ["array", "string"], "items": S, "description": f"addresses, at most {teams.MAX_BULK}"},
+            "role": S, "channel_access": O, "send_email": B}, ("emails",), ui="Settings › Team › Invite › Several", **_SEC),
+    Action("team.members_bulk", "Change the role of, disable, enable or remove many teammates", "POST", "/api/team/members/bulk",
+           {"ids": {**SA, "description": f"member ids, at most {teams.MAX_BULK}"},
+            "action": {"type": "string", "enum": ["role", "remove", "disable", "enable"]}, "role": S}, ("ids", "action"),
+           ui="Settings › Team › select", **_SEC),
+    Action("team.access_bulk", "Set many cells of the per-channel access matrix", "POST", "/api/team/access/bulk",
+           {"cells": {"type": "array", "items": O, "description": "[{user_id, channel_id, value: ''|none|viewer|contributor|editor}]"}},
+           ("cells",), ui="Settings › Team › Access matrix", **_SEC),
+    Action("team.transfer_ownership", "Transfer ownership to a teammate (you become an admin)", "POST", "/api/team/transfer-ownership",
+           {"user_id": S, "password": S, "code": S}, ("user_id",), ui="Settings › Team › Transfer ownership", **_SEC),
     Action("team.directory", "Teammates you can @mention", "GET", "/api/team/directory", ui="Composer › Notes"),
     Action("invite.get", "Look up an invite link", "GET", "/api/invites/{token}", {"token": S}, ("token",), ui="Invite page", **_SEC),
     Action("invite.accept", "Accept an invite (set your password)", "POST", "/api/invites/{token}/accept",
@@ -252,6 +424,10 @@ for _a in (
            ui="Settings › Security", **_SEC),
     Action("account.sessions_revoke_others", "Sign out everywhere else", "POST", "/api/account/sessions/revoke-others",
            ui="Settings › Security", **_SEC),
+    Action("account.export", "Download my data (and the workspace, for owners/admins) as JSON", "GET", "/api/account/export",
+           ui="Settings › Account › Your data", **_SEC),
+    Action("account.delete", "Delete my account", "POST", "/api/account/delete", {"password": S, "code": S},
+           ui="Settings › Account › Delete account", **_SEC),
     Action("nav.team", "Go to Team settings", nav="#/settings?section=team", mcp=False, ui="⌘K"),
 ):
     reg.register(_a)

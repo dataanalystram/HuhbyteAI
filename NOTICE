@@ -1,7 +1,7 @@
-HuhQueue
+HuhbyteAI
 Copyright (c) 2026 Ram Prasad Somaraju and contributors. Licensed under the MIT License (see LICENSE).
 
-This product includes or adapts work from the following open-source projects. Each entry lists the HuhQueue
+This product includes or adapts work from the following open-source projects. Each entry lists the HuhbyteAI
 file, the source, its licence and whether code was copied or only the approach was followed.
 
 --------------------------------------------------------------------------------------------------------------
@@ -14,7 +14,7 @@ huhqueue/connectors/linkedin.py  (modified / ported to Python)
             configurable LinkedIn-Version header, commentary escaping that keeps mentions and hashtags,
             per-image alt text, byte-range video upload with finalize + readiness wait, link previews built
             from the page's Open Graph tags, and HTTP status -> error-class mapping honouring Retry-After.
-            Re-implemented in Python for HuhQueue's connector contract; changed throughout.
+            Re-implemented in Python for HuhbyteAI's connector contract; changed throughout.
 
   Ideas only (no code copied): gitroomhq/postiz-app (AGPL-3.0) - LinkedIn document (PDF carousel) posts,
             first comment via socialActions, and the page picker from organization ACLs were written from
@@ -65,9 +65,14 @@ huhqueue/services/bio.py  GRADIENTS  (copied colour values)
             Celestial, Cosmic Fusion, Sublime Light, Ibiza Sunset, Mango, Lush), unmodified; Mango also seeds the
             Sunset theme preset. Hex case normalised.
 
+web/src/pages/Docs.jsx, huhqueue/userdocs.py  (layout pattern only)
+  Fumadocs (https://github.com/fuma-nama/fumadocs, MIT) and Nextra (https://github.com/shuding/nextra, MIT):
+            the common docs layout of a page sidebar, an "On this page" table of contents, search, callout boxes
+            and previous / next links. Only the pattern was followed; no code, styles or assets were copied.
+
 web/src/pages/bio/*  (ideas only)
   Linktree's admin (linktr.ee/admin): layout of the link editor, add dialog, theme gallery with draft / Save / Cancel.
-            No code or assets copied. Theme presets are HuhQueue's own.
+            No code or assets copied. Theme presets are HuhbyteAI's own.
 --------------------------------------------------------------------------------------------------------------
 
 Apache License 2.0 notice for adapted Shoutrrr material:
@@ -80,3 +85,46 @@ Apache License 2.0 notice for adapted Shoutrrr material:
    Unless required by applicable law or agreed to in writing, software distributed under the License is
    distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and limitations under the License.
+
+web/src/components/Team.jsx, web/src/pages/Settings.jsx  (pattern only, no code copied)
+  Source:   shadcn-ui/ui - the Data Table "row selection" pattern (checkbox column, select-all with an indeterminate
+            state, a bulk-action bar that shows the selected count) https://ui.shadcn.com/docs/components/data-table
+  Licence:  MIT (https://github.com/shadcn-ui/ui/blob/main/LICENSE.md)
+  What:     the interaction pattern for selecting team members, API tokens and access-matrix cells, rebuilt on
+            HuhbyteAI's own Button / Select / Dialog primitives and design tokens.
+
+web/src/ui.jsx  Tabs / TabPanel  (approach only, no code copied)
+  Source:   radix-ui/primitives - Tabs (roving focus, automatic activation, Home/End, aria-orientation)
+            https://github.com/radix-ui/primitives  and the WAI-ARIA Authoring Practices "Tabs" pattern
+            https://www.w3.org/WAI/ARIA/apg/patterns/tabs/
+  Licence:  MIT (Radix UI, Copyright (c) 2022 WorkOS); W3C Software and Document License (APG)
+  What:     the keyboard model and ARIA wiring were re-implemented in our own component; styling follows
+            shadcn/ui's Tabs look (MIT, https://github.com/shadcn-ui/ui) using HuhbyteAI's own tokens.
+
+web/src/components/NotificationCenter.jsx  (approach only, no code copied)
+  Source:   shadcn-ui/ui - Popover anatomy; radix-ui/primitives - Popover focus return on Escape
+  Licence:  MIT
+  What:     a bell popover with header actions, grouped list and a preferences view, written from scratch.
+
+web/src/pages/Library.jsx  multi-select  (ideas only)
+  The checkbox / Shift-click range / select-all-on-current-filter pattern common to file managers
+  (e.g. Google Photos, Finder). No code copied.
+
+--------------------------------------------------------------------------------------------------------------
+web/src/components/composer/*, web/src/ui.jsx useFocusTrap  (ideas only, no code copied)
+  shadcn/ui (MIT, https://github.com/shadcn-ui/ui): popover / toggle-group / kbd patterns and spacing conventions.
+  Radix UI Primitives (MIT, Copyright (c) 2022 WorkOS, https://github.com/radix-ui/primitives): FocusScope behaviour
+            (trap Tab inside a modal, restore focus on close) and dismissable-layer Escape order.
+  Origin UI (MIT, Copyright (c) 2025 coss.com and Origin UI, https://github.com/origin-space/originui): character
+            counter pill pattern.
+  Written from scratch for HuhbyteAI with our own tokens; previews imitate network layouts without network assets.
+
+web/src/pages/Community.jsx, web/src/pages/Contacts.jsx, huhqueue/services/inbox.py, huhqueue/services/people.py  (ideas only, no code copied)
+  Chatwoot (MIT outside enterprise/, https://github.com/chatwoot/chatwoot): inbox split view, keyboard triage, assignment.
+  Twenty (AGPL-3.0, https://github.com/twentyhq/twenty), Monica (AGPL-3.0, https://github.com/monicahq/monica) and
+            Postiz (AGPL-3.0, https://github.com/gitroomhq/postiz-app): UX reference only (contact table with a column
+            picker, record drawer, contact timeline). No code, assets or text copied from AGPL projects.
+  Mixpost (MIT, https://github.com/inovector/mixpost): UX reference only.
+  Gmail keyboard map (j/k, x, r, e, #, /, ?): convention only.
+  The sentiment lexicon (inbox.sentiment_of) is our own short word list (no third-party lexicon), and the
+  table / bulk-bar / dialog patterns follow shadcn/ui and Radix (MIT), credited above. Written from scratch for HuhbyteAI.

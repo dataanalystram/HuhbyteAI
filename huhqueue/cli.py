@@ -31,7 +31,7 @@ def cmd_serve(a) -> None:
     s = core.settings
     edge_server = uvicorn.Server(uvicorn.Config(edge, host=a.edge_host or "127.0.0.1", port=s.public_port, log_level="warning"))
     threading.Thread(target=edge_server.run, daemon=True).start()
-    print(f"HuhQueue {__import__('huhqueue').__version__}")
+    print(f"HuhbyteAI {__import__('huhqueue').__version__}")
     print(f"  UI + API   http://localhost:{s.port}")
     print(f"  Edge       http://127.0.0.1:{s.public_port}  (media + OAuth callbacks; tunnel this port only)")
     print(f"  Data       {s.data_dir}")
@@ -49,7 +49,7 @@ def cmd_passwd(a) -> None:
 
     from .core import Core
     from .security import Auth
-    pw = a.password or getpass.getpass("New HuhQueue password: ")
+    pw = a.password or getpass.getpass("New HuhbyteAI password: ")
     Auth(Core()).set_password(pw)
     print("Password updated (all sessions logged out).")
 
@@ -248,7 +248,7 @@ def cmd_run(a) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="huhqueue", description="Self-hosted social scheduler")
+    p = argparse.ArgumentParser(prog="huhqueue", description="HuhbyteAI: free, self-hosted social scheduler (run it as `huhqueue` or `huhbyte`)")
     p.add_argument("--url", help="API base (default HUHQ_URL or http://localhost:8787)")
     p.add_argument("--token", help="API token (default HUHQ_API_TOKEN)")
     sub = p.add_subparsers(dest="cmd", required=True)

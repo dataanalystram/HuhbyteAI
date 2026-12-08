@@ -181,7 +181,7 @@ def test_llms_txt_and_agents_page_are_public(app):
     from fastapi.testclient import TestClient
     c = TestClient(app)  # no login
     t = c.get("/llms.txt")
-    assert t.status_code == 200 and t.text.startswith("# HuhQueue") and "/api/openapi.json" in t.text and "create_post" in t.text
+    assert t.status_code == 200 and t.text.startswith("# HuhbyteAI") and "/api/openapi.json" in t.text and "create_post" in t.text
     a = c.get("/agents")
     assert a.status_code == 200 and "/api/openapi.json" in a.text and "/api/docs" in a.text and "huhqueue mcp" in a.text
     assert c.get("/api/openapi.json").status_code == 200

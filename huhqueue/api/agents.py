@@ -1,6 +1,6 @@
 """Public, read-only pages for AI agents: /llms.txt (llmstxt.org format) and /agents (human-readable).
 
-They describe how to drive HuhQueue headlessly - REST (OpenAPI), the MCP server and deep links - and
+They describe how to drive HuhbyteAI headlessly - REST (OpenAPI), the MCP server and deep links - and
 contain no data from the instance (no channels, no posts, no keys), so they are safe to leave public.
 """
 from __future__ import annotations
@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from .. import __version__
 from .. import actions as reg
+from .. import userdocs
 from ..actions import mcp_tool_names
 from ..security import SCOPES
 
@@ -38,9 +39,10 @@ def llms_txt(base: str) -> str:
     tools = "\n".join(f"- `{t}`" for t in mcp_tool_names())
     scopes = "\n".join(f"- `{k}`: {v}" for k, v in SCOPES.items())
     links = "\n".join(f"- `{base}/{h}`: {d}" for h, d in DEEP_LINKS)
+    guides = "\n".join(f"- [{t}]({base}/docs/{s}.md): {d}" for s, t, d in userdocs.PAGES)
     actions = "\n".join(f"- `{a.id}` ({a.risk}, scope `{a.scope}`): {a.title} - `{a.method} {a.path}`"
                         for a in reg.ACTIONS if a.method and a.agent_visible())
-    return f"""# HuhQueue
+    return f"""# HuhbyteAI
 
 > Free, self-hosted social media scheduler (Buffer-style) for Instagram, YouTube, X, TikTok and LinkedIn. Everything the web UI does is available to agents through a REST API (OpenAPI 3) and an MCP server, authenticated with scoped bearer tokens. Version {__version__}.
 
@@ -48,6 +50,7 @@ Authenticate with `Authorization: Bearer hq_...`. A human creates the token in S
 
 ## Docs
 
+{guides}
 - [Agent guide]({base}/agents): how to connect an agent, with MCP config
 - [OpenAPI schema]({base}/openapi.json): machine-readable REST API (also at {base}/api/openapi.json)
 - [Page context]({base}/api/context?page=/home): what any UI page shows, its actions (REST route, MCP tool, risk, required fields) and the IDs on it. Every UI page also embeds it as `<script type="application/json" id="agent-context">`, and every control has a stable `data-testid` or `aria-label`.
@@ -77,6 +80,9 @@ Run any action with `POST {base}/api/actions/<id>:run` and body `{{"input": {{..
 - `GET /api/channels`: connected channels
 - `POST /api/media` (multipart `files`) or `POST /api/media/from-url`: upload media
 - `POST /api/validate`: check a post against each network's rules before scheduling
+- `POST /api/compose/preflight`: everything about a draft before scheduling: per-network counters, issues and one-click `fixes`
+- `POST /api/compose/unfurl`: link preview card for a URL (public pages only)
+- `POST /api/compose/schedule-many`: the same post at up to 20 times (one post per time)
 - `POST /api/posts`: create a post for one or more channels (`when`: queue | prioritize | now | custom | draft)
 - `GET /api/posts?status=scheduled`: list the queue
 - `PATCH /api/targets/{{id}}`, `POST /api/targets/{{id}}/publish-now`: edit or publish one channel's copy
@@ -95,7 +101,7 @@ Run any action with `POST {base}/api/actions/<id>:run` and body `{{"input": {{..
 
 def llms_full_txt(base: str) -> str:
     import json
-    parts = [llms_txt(base), "\n## Action schemas\n"]
+    parts = [llms_txt(base), "\n## Guides (full text of /docs/<page>.md)\n", userdocs.all_markdown(), "\n## Action schemas\n"]
     for a in reg.ACTIONS:
         if a.method and a.agent_visible():
             ex = "".join(f"\n  - example: {e}" for e in a.examples)
@@ -124,7 +130,7 @@ def add_agent_routes(app: FastAPI) -> None:
         mcp = escape('{\n  "mcpServers": {\n    "huhqueue": {\n      "command": "huhqueue",\n      "args": ["mcp"],\n'
                      f'      "env": {{ "HUHQ_URL": "{_base(request)}", "HUHQ_API_TOKEN": "hq_..." }}\n    }}\n  }}\n}}')
         return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HuhQueue for agents</title><link rel="icon" href="/static/favicon.png">
+<title>HuhbyteAI for agents</title><link rel="icon" href="/static/favicon.png">
 <style>
 :root{{--bg:#f8f5ff;--fg:#1c1530;--muted:#776d93;--card:#fff;--line:#e6d9fe;--lav:#c9acfa;--lav2:#6d46c9}}
 @media (prefers-color-scheme:dark){{:root{{--bg:#0d0a16;--fg:#f2edfc;--muted:#9d93ba;--card:#15111f;--line:#2b2342;--lav2:#d4bdfb}}}}
@@ -140,7 +146,7 @@ table{{width:100%;border-collapse:collapse;font-size:13px}}td{{border-bottom:1px
 ul{{padding-left:20px}}.pill{{display:inline-block;background:var(--lav);color:#141020;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600}}
 </style></head><body><main>
 <span class="pill">For agents</span>
-<h1>Drive HuhQueue from an AI agent</h1>
+<h1>Drive HuhbyteAI from an AI agent</h1>
 <p class="lead">Everything in the app is available headlessly: REST with an OpenAPI schema, an MCP server, and URL deep links. Tokens are scoped, rate-limited, audited, and can require your approval before anything goes live.</p>
 <div class="cards">
 <a class="card" href="/api/openapi.json" data-testid="agents-openapi"><b>OpenAPI schema</b><span>/api/openapi.json</span></a>
@@ -149,7 +155,7 @@ ul{{padding-left:20px}}.pill{{display:inline-block;background:var(--lav);color:#
 <a class="card" href="/llms.txt" data-testid="agents-llms"><b>llms.txt</b><span>Plain-text summary for LLMs</span></a>
 </div>
 <h2>1. Create a token</h2>
-<p>In HuhQueue open <a href="/#/settings?section=api">Settings &rarr; API &amp; MCP agents</a>, pick scopes and (optionally) the MCP tools it may call, and keep <b>Require approval</b> on if posts should wait for you. The token is shown once.</p>
+<p>In HuhbyteAI open <a href="/#/settings?section=api">Settings &rarr; API &amp; MCP agents</a>, pick scopes and (optionally) the MCP tools it may call, and keep <b>Require approval</b> on if posts should wait for you. The token is shown once.</p>
 <h2 id="mcp">2. Add the MCP server to your agent</h2>
 <pre>{mcp}</pre>
 <p>Tools:</p><ul>{tools}</ul>
@@ -162,5 +168,5 @@ curl -H "Authorization: Bearer hq_..." -H "Content-Type: application/json" \\
 <code>POST {b}/api/actions/&lt;id&gt;:run</code>; full schemas in <a href="/llms-full.txt">llms-full.txt</a>.</p>
 <table>{acts}</table>
 <h2>Deep links</h2><table>{links}</table>
-<p style="color:var(--muted);margin-top:32px">HuhQueue {escape(__version__)} &middot; free and open source (MIT)</p>
+<p style="color:var(--muted);margin-top:32px">HuhbyteAI {escape(__version__)} &middot; free and open source (MIT)</p>
 </main></body></html>"""

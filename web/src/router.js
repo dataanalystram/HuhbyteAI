@@ -17,19 +17,31 @@ export function href(path, query = {}) {
 
 export function go(path, query) { window.location.hash = href(path, query).slice(1) }
 
-export function setQuery(patch) {
+// Filters and typing replace the current history entry; switching a tab or view pushes one ({ push: true }),
+// so Back returns to the previous tab and every tab has its own deep link.
+export function setQuery(patch, { push = false } = {}) {
   const { path, query } = parseHash()
   const next = { ...query, ...patch }
-  window.history.replaceState(null, '', href(path, next))
+  const url = href(path, next)
+  if (url === window.location.hash || (url === '#' + path && !window.location.hash)) return
+  if (push) window.history.pushState(null, '', url)
+  else window.history.replaceState(null, '', url)
   window.dispatchEvent(new HashChangeEvent('hashchange'))
 }
+
+/** Switch a tab / view held in the URL (adds a history entry). */
+export const setTab = (patch) => setQuery(patch, { push: true })
 
 export function useRoute() {
   const [r, setR] = useState(parseHash())
   useEffect(() => {
-    const on = () => setR(parseHash())
+    const on = () => setR((prev) => {
+      const next = parseHash()
+      return prev.path === next.path && JSON.stringify(prev.query) === JSON.stringify(next.query) ? prev : next
+    })
     window.addEventListener('hashchange', on)
-    return () => window.removeEventListener('hashchange', on)
+    window.addEventListener('popstate', on)   // Back / Forward between pushed entries
+    return () => { window.removeEventListener('hashchange', on); window.removeEventListener('popstate', on) }
   }, [])
   return r
 }

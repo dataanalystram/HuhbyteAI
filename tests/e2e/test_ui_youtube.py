@@ -9,7 +9,7 @@ from huhqueue.connectors.base import Profile, TokenBundle
 from huhqueue.connectors.youtube import CATEGORIES, YouTubeConnector
 from huhqueue.services import oauth
 
-from .conftest import PASSWORD, T, api, goto, make_image, toast
+from .conftest import PASSWORD, T, api, goto, make_image, toast, close_composer
 
 
 def _video(path):
@@ -84,6 +84,7 @@ def test_02_every_field_and_scheduled_publish(page, server):
         assert sw.get_attribute("aria-checked") == default, key
         sw.click()
     T(page, "opt-youtube-yt_tags").fill("ai, gpt-6, openai")
+    T(page, "opt-youtube-yt_playlist_id").focus()   # playlists load when the picker opens (composer v2)
     T(page, "opt-youtube-yt_playlist_id").locator("option", has_text="AI explainers").wait_for(state="attached")
     T(page, "opt-youtube-yt_playlist_id").select_option("PL1")
     T(page, "opt-youtube-yt_publish_at").fill("2031-06-01T18:00")
@@ -109,14 +110,14 @@ def test_03_custom_thumbnail_picker(page, server):
     page.wait_for_function("document.querySelectorAll('[data-testid=composer-media-item]').length === 1")
     T(page, "composer-media-item").first.hover()
     T(page, "composer-media-remove").first.click()
-    T(page, "composer-close").click()
+    close_composer(page)
     _open(page, server)
     thumb = T(page, "opt-youtube-yt_thumbnail_media_id")
     page.wait_for_function("document.querySelectorAll('[data-testid=opt-youtube-yt_thumbnail_media_id] option').length >= 2")
     val = thumb.locator("option").nth(1).get_attribute("value")
     thumb.select_option(val)
     assert thumb.input_value() == val
-    T(page, "composer-close").click()
+    close_composer(page)
 
 
 def test_99_no_javascript_errors(page):

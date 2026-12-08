@@ -52,8 +52,8 @@ export function SettingsTab({ p, onSaved, onChanged }) {
         <div className="mt-4 space-y-3 text-sm">
           <label className="flex items-center justify-between gap-3"><span className="flex items-center gap-2"><Share2 className="size-4 text-muted" />Share buttons at the bottom of the page</span>
             <Switch checked={!!st.share_button} onChange={(v) => setS({ share_button: v })} label="Share buttons" testid="bio-share-button" /></label>
-          <label className="flex items-center justify-between gap-3"><span>Hide “Made with HuhQueue”</span>
-            <Switch checked={!!st.hide_branding} onChange={(v) => setS({ hide_branding: v })} label="Hide Made with HuhQueue" testid="bio-hide-branding" /></label>
+          <label className="flex items-center justify-between gap-3"><span>Hide “Made with HuhbyteAI”</span>
+            <Switch checked={!!st.hide_branding} onChange={(v) => setS({ hide_branding: v })} label="Hide Made with HuhbyteAI" testid="bio-hide-branding" /></label>
         </div>
       </Panel>
 

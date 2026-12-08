@@ -117,8 +117,8 @@ def main():
                 spec["media_ids"] = [videos[mi[0]].id]
                 if p == "tiktok":
                     spec["options"] = {"tt_mode": "inbox"}
-                if p == "youtube":
-                    spec["options"] = {"yt_title": cap.split("\n")[0][:90]}
+                if p == "youtube":   # YouTube needs a title before it can be queued (PostError 422 title_required)
+                    spec["options"] = {"yt_title": cap.split("\n")[0].split(" #")[0][:100], "yt_format": "short"}
             chans.append(spec)
         if not chans:
             continue

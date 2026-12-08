@@ -1,5 +1,5 @@
 // Small shadcn/ui-style component kit (own implementation, same API ideas: variants, composable parts).
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { AlertCircle, CheckCircle2, Sparkles, X, Loader2 } from 'lucide-react'
 import { Instagram, Youtube, TikTok, Facebook, Linkedin, XLogo, Threads, Bluesky } from './components/BrandIcons'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
@@ -78,21 +78,88 @@ export function Field({ label, hint, children, className }) {
   )
 }
 
-export function Tabs({ value, onChange, items, testid = 'tabs', className }) {
+/**
+ * Tabs: one component for every tabbed screen. Keyboard and ARIA follow the WAI-ARIA Tabs pattern as Radix UI Tabs
+ * implements it (MIT; see NOTICE): roving tabindex, Left/Right (and Up/Down) move and select, Home/End jump, the
+ * selected tab is the only one in the Tab order. Items: [value, label, count?]. The row scrolls sideways on narrow
+ * screens and keeps the selected tab in view. The sliding pill turns off under prefers-reduced-motion.
+ */
+export function Tabs({ value, onChange, items, testid = 'tabs', className, label, controls }) {
+  const ref = useRef(null)
+  const reduce = useReducedMotion()
+  const list = items.filter(Boolean)
+  const idx = Math.max(0, list.findIndex(([v]) => v === value))
+  useEffect(() => {
+    const el = ref.current?.querySelector('[aria-selected="true"]')
+    if (el && ref.current.scrollWidth > ref.current.clientWidth) el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [value])
+  const onKey = (e) => {
+    const n = list.length
+    const to = { ArrowRight: idx + 1, ArrowDown: idx + 1, ArrowLeft: idx - 1, ArrowUp: idx - 1, Home: 0, End: n - 1 }[e.key]
+    if (to === undefined || !n) return
+    e.preventDefault()
+    const next = list[(to + n) % n][0]
+    if (next !== value) onChange(next)
+    requestAnimationFrame(() => ref.current?.querySelector(`[data-value="${CSS.escape(String(next))}"]`)?.focus())
+  }
   return (
-    <div role="tablist" data-testid={testid} className={cx('inline-flex rounded-xl bg-lav-100 p-1', className)}>
-      {items.map(([v, l, count]) => (
-        <button key={v} role="tab" aria-selected={value === v} data-testid={`${testid}-${v}`} onClick={() => onChange(v)}
-          className={cx('relative rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer', value === v ? 'text-ink' : 'text-muted hover:text-ink')}>
-          {value === v && <motion.span layoutId={`tab-${testid}`} className="absolute inset-0 rounded-lg bg-surface shadow-soft" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
-          <span className="relative flex items-center gap-1.5">{l}{count !== undefined && <span className="rounded-full bg-lav-200 px-1.5 text-[10px]">{count}</span>}</span>
-        </button>
-      ))}
+    <div ref={ref} role="tablist" aria-label={label} aria-orientation="horizontal" data-testid={testid} onKeyDown={onKey}
+      className={cx('no-scrollbar inline-flex max-w-full overflow-x-auto overscroll-x-contain rounded-xl bg-lav-100 p-1', className)}>
+      {list.map(([v, l, count]) => {
+        const on = value === v
+        return (
+          <button key={v} type="button" role="tab" id={`${testid}-tab-${v}`} aria-selected={on} aria-controls={on ? controls : undefined}
+            tabIndex={on || (idx === -1 && v === list[0][0]) ? 0 : -1} data-value={v} data-testid={`${testid}-${v}`} onClick={() => !on && onChange(v)}
+            className={cx('relative shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-lav-500',
+              on ? 'text-ink' : 'text-muted hover:text-ink')}>
+            {on && <motion.span layoutId={reduce ? undefined : `tab-${testid}`} className="absolute inset-0 rounded-lg bg-surface shadow-soft"
+              transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 40 }} />}
+            <span className="relative flex items-center gap-1.5">{l}{count !== undefined && count !== null &&
+              <span className="rounded-full bg-lav-200 px-1.5 text-[10px] tabular-nums" data-testid={`${testid}-${v}-count`}>{count}</span>}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
 
+/** The panel a Tabs row controls (pass the same id as Tabs' `controls`). */
+export function TabPanel({ id, labelledBy, children, className, ...p }) {
+  return <div role="tabpanel" id={id} aria-labelledby={labelledBy} tabIndex={-1} className={className} {...p}>{children}</div>
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Keep Tab inside an open dialog and give focus back to where it was on close (Radix FocusScope behaviour, own code). */
+export function useFocusTrap(ref, open) {
+  useEffect(() => {
+    if (!open) return
+    const before = document.activeElement
+    // the ref of a motion element can attach after this effect, so read it when needed, not once
+    const t = setTimeout(() => {
+      const node = ref.current
+      if (node && !node.contains(document.activeElement)) (node.querySelector('[autofocus]') || node.querySelector(FOCUSABLE) || node).focus?.()
+    }, 0)
+    const onKey = (e) => {
+      const node = ref.current
+      if (e.key !== 'Tab' || !node) return
+      const top = [...document.querySelectorAll('[role=dialog][aria-modal=true]')].pop()
+      if (top && top !== node) return    // a dialog opened on top (confirm, AI writer) traps Tab itself
+      const items = [...node.querySelectorAll(FOCUSABLE)].filter((el) => !el.disabled && el.tabIndex >= 0 && (el.offsetParent !== null || el === document.activeElement))
+      if (!items.length) return
+      const first = items[0], last = items[items.length - 1]
+      const inside = node.contains(document.activeElement)
+      if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => { clearTimeout(t); document.removeEventListener('keydown', onKey, true); if (before && document.contains(before)) before.focus?.() }
+  }, [open])
+}
+
 export function Dialog({ open, onClose, title, children, wide, testid = 'dialog', footer }) {
+  const box = useRef(null)
+  useFocusTrap(box, open)
   useEffect(() => {
     if (!open) return
     const k = (e) => e.key === 'Escape' && onClose?.()
@@ -104,7 +171,7 @@ export function Dialog({ open, onClose, title, children, wide, testid = 'dialog'
       {open && (
         <motion.div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-night/40 p-4 pt-[6vh] backdrop-blur-sm"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-          <motion.div role="dialog" aria-modal="true" aria-label={title} data-testid={testid}
+          <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-testid={testid}
             initial={{ opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 380, damping: 32 }}
             className={cx('w-full rounded-3xl border border-lav-200 bg-surface shadow-pop', wide ? 'max-w-6xl' : 'max-w-lg')}>
@@ -127,8 +194,7 @@ export function Empty({ icon: Icon = Sparkles, title, children, action, testid =
       className="relative flex flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border border-lav-200/80 bg-surface px-6 py-16 text-center shadow-soft">
       <div className="bg-grid pointer-events-none absolute inset-0 opacity-50 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
       <div className="relative">
-        <div className="absolute inset-0 -m-3 rounded-full bg-lav-400/30 blur-xl" />
-        <div className="relative grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-lav-200 to-lav-400 text-[#2a1d4d] shadow-soft"><Icon className="size-6" /></div>
+        <div className="relative grid size-14 place-items-center rounded-2xl bg-lav-200 text-[#2a1d4d]"><Icon className="size-6" /></div>
       </div>
       <h3 className="relative text-base font-semibold">{title}</h3>
       {children && <p className="relative max-w-md text-sm text-muted">{children}</p>}
@@ -168,9 +234,12 @@ export function SpotlightCard({ className, children, as: Tag = 'div', ...p }) {
 
 /** Right-hand side sheet (Buffer-style composer panel). Same testid contract as Dialog. */
 export function Sheet({ open, onClose, title, children, testid = 'sheet', footer, headerExtra, width = 'max-w-[1180px]' }) {
+  const box = useRef(null)
+  useFocusTrap(box, open)
   useEffect(() => {
     if (!open) return
-    const k = (e) => e.key === 'Escape' && onClose?.()
+    // a dialog opened on top (AI writer, confirm, shortcuts) closes first; the sheet only closes on its own Escape
+    const k = (e) => e.key === 'Escape' && !e.defaultPrevented && ![...document.querySelectorAll('[role=dialog][aria-modal=true]')].some((d) => d !== box.current) && onClose?.()
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [open, onClose])
@@ -179,7 +248,7 @@ export function Sheet({ open, onClose, title, children, testid = 'sheet', footer
       {open && (
         <motion.div className="fixed inset-0 z-50 flex justify-end bg-night/50 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
           onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-          <motion.div role="dialog" aria-modal="true" aria-label={title} data-testid={testid}
+          <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-testid={testid}
             initial={{ x: 60, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 60, opacity: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 38 }}
             className={cx('flex h-full w-full flex-col border-l border-lav-200 bg-background shadow-pop', width)}>
             <header className="flex h-14 shrink-0 items-center gap-3 border-b border-lav-200 bg-surface px-5">
@@ -227,7 +296,7 @@ export const Kbd = ({ children }) => <kbd className="rounded-md border border-la
 
 // ---------------------------------------------------------------- networks
 export const NETWORKS = {
-  instagram: { name: 'Instagram', icon: Instagram, bg: 'bg-gradient-to-br from-amber-400 via-pink-500 to-purple-600' },
+  instagram: { name: 'Instagram', icon: Instagram, bg: 'bg-[#D62976]' },
   tiktok: { name: 'TikTok', icon: TikTok, bg: 'bg-zinc-900' },
   youtube: { name: 'YouTube', icon: Youtube, bg: 'bg-red-600' },
   facebook: { name: 'Facebook', icon: Facebook, bg: 'bg-blue-600' },
@@ -252,7 +321,7 @@ export function ChannelAvatar({ ch, size = 40, ring, className }) {
     <span className={cx('relative inline-block shrink-0', className)} style={{ width: size, height: size }}>
       {ch?.avatar_url
         ? <img src={ch.avatar_url} alt="" className={cx('size-full rounded-full object-cover', ring && 'ring-2 ring-lav-500 ring-offset-2')} />
-        : <span className={cx('grid size-full place-items-center rounded-full bg-gradient-to-br from-lav-300 to-lav-600 text-xs font-bold text-white', ring && 'ring-2 ring-lav-500 ring-offset-2')}>{initials}</span>}
+        : <span className={cx('grid size-full place-items-center rounded-full bg-lav-500 text-xs font-bold text-white', ring && 'ring-2 ring-lav-500 ring-offset-2')}>{initials}</span>}
       <NetIcon provider={ch?.provider} size="sm" className="absolute -bottom-0.5 -right-0.5 ring-2 ring-surface" />
     </span>
   )
@@ -263,10 +332,13 @@ const ToastCtx = createContext(() => {})
 export const useToast = () => useContext(ToastCtx)
 export function ToastProvider({ children }) {
   const [items, setItems] = useState([])
-  const push = useCallback((msg, tone = 'ok') => {
+  // push(msg, tone, { action: { label, onClick }, duration }) - an action (e.g. Undo) keeps the toast up for `duration` ms
+  const push = useCallback((msg, tone = 'ok', o = {}) => {
     const id = Math.random()
-    setItems((x) => [...x, { id, msg, tone }])
-    setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), tone === 'err' ? 9000 : 5000)
+    const close = () => setItems((x) => x.filter((i) => i.id !== id))
+    setItems((x) => [...x, { id, msg, tone, action: o.action, close }])
+    setTimeout(close, o.duration || (tone === 'err' ? 9000 : o.action ? 10000 : 5000))
+    return close
   }, [])
   return (
     <ToastCtx.Provider value={push}>
@@ -276,7 +348,9 @@ export function ToastProvider({ children }) {
           {items.map((t) => (
             <motion.div key={t.id} role="status" data-testid="toast" initial={{ opacity: 0, y: 16, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 40 }}
               className={cx('pointer-events-auto max-w-sm rounded-2xl px-4 py-3 text-sm shadow-pop', t.tone === 'err' ? 'bg-rose-600 text-white' : 'bg-ink text-surface')}>
-              {t.msg}
+              <span className="flex items-center gap-3"><span className="min-w-0">{t.msg}</span>
+                {t.action && <button type="button" data-testid="toast-action" onClick={() => { t.close(); t.action.onClick() }}
+                  className="ml-auto shrink-0 cursor-pointer rounded-lg bg-lav-400 px-2.5 py-1 text-[13px] font-semibold text-[#141020] hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav-400">{t.action.label}</button>}</span>
             </motion.div>
           ))}
         </AnimatePresence>

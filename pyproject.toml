@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "huhqueue"
 version = "0.1.0"
-description = "HuhQueue - a free, self-hosted social media scheduler for Instagram, YouTube, X, TikTok and LinkedIn, with teams and an agent API (REST, MCP, CLI)."
+description = "HuhbyteAI - a free, open-source, self-hosted social media scheduler and link-in-bio (Buffer + Linktree alternative) for Instagram, YouTube, X, TikTok and LinkedIn, with teams and an agent API (REST, MCP, CLI)."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -28,6 +28,7 @@ dev = ["pytest>=8", "respx>=0.21", "playwright>=1.44", "pytest-playwright>=0.5"]
 
 [project.scripts]
 huhqueue = "huhqueue.cli:main"
+huhbyte = "huhqueue.cli:main"
 
 # Third-party connectors register here, e.g. in their own package:
 # [project.entry-points."huhqueue.connectors"]
@@ -37,7 +38,7 @@ huhqueue = "huhqueue.cli:main"
 include = ["huhqueue*"]
 
 [tool.setuptools.package-data]
-huhqueue = ["static/*", "static/app/*", "static/app/assets/*", "static/bio/*", "static/bio/icons/*", "static/landing/*", "static/landing/img/*", "migrations/*.sql"]
+huhqueue = ["static/*", "static/app/*", "static/app/assets/*", "static/bio/*", "static/bio/icons/*", "static/landing/*", "static/landing/img/*", "migrations/*.sql", "docs_user/*.md", "docs_user/img/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

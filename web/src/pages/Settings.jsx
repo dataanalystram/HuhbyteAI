@@ -1,9 +1,11 @@
-import { Users, Bot, Bell, Globe, KeyRound, Keyboard, Library, ListOrdered, Play, Plus, Shield, SlidersHorizontal, Square, Trash2, Info, PlugZap, ExternalLink, FileText, ChevronRight, Sparkles, Webhook } from 'lucide-react'
+import { Users, Bot, Bell, Globe, KeyRound, Keyboard, Library, ListOrdered, Play, Plus, Shield, SlidersHorizontal, Square, Trash2, Info, PlugZap, ExternalLink, FileText, ChevronRight, Sparkles, Webhook, Palette, Download, Monitor, Moon, Sun, Database, CalendarClock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { del, get, patch, post, put } from '../api'
+import { getThemeChoice, setTheme } from '../theme'
+import { ConfirmButton } from '../components/Confirm'
 import { setQuery, useRoute } from '../router'
 import { useStore } from '../store'
-import { Badge, Button, Card, ChannelAvatar, cx, Field, Input, Kbd, Select, Switch, Textarea, useToast } from '../ui'
+import { Badge, Button, Card, ChannelAvatar, confirmAsync, cx, Field, Input, Kbd, Select, Switch, Textarea, useToast } from '../ui'
 import { AppKeys } from '../components/AppKeys'
 import { SecuritySection, TeamSection } from '../components/Team'
 import { AuditLog, EditLimitsDialog, KillSwitchCard, limitsPayload, TokenLimitBadges, TokenLimitFields } from '../components/AgentSafety'
@@ -13,7 +15,7 @@ import { WebhooksSection } from '../components/Webhooks'
 
 // Grouped left rail, like Buffer's Settings (Account / Publishing / Channels / Developers / Other).
 const GROUPS = [
-  ['Account', [['general', 'Preferences', SlidersHorizontal], ['team', 'Team', Users], ['notifications', 'Notifications', Bell], ['security', 'Security', Shield], ['shortcuts', 'Shortcuts', Keyboard]]],
+  ['Account', [['general', 'Preferences', SlidersHorizontal], ['team', 'Team', Users], ['notifications', 'Notifications', Bell], ['security', 'Account & security', Shield], ['appearance', 'Appearance', Palette], ['data', 'Your data', Database], ['shortcuts', 'Shortcuts', Keyboard]]],
   ['Publishing', [['schedule', 'Posting schedules', ListOrdered], ['library', 'Tags, hashtags & replies', Library], ['public-url', 'Public media URL', Globe]]],
   ['Channels', [['channels', 'Channels', PlugZap], ['app-keys', 'App keys', KeyRound]]],
   ['Developers', [['ai', 'AI model', Sparkles], ['api', 'API & MCP agents', Bot], ['webhooks', 'Webhooks (Zapier, Make, n8n)', Webhook]]],
@@ -22,6 +24,20 @@ const GROUPS = [
 const SECTIONS = GROUPS.flatMap(([, items]) => items)
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+let ZONES = null
+const zones = () => { try { ZONES = ZONES || Intl.supportedValuesOf('timeZone') } catch { ZONES = ['UTC', 'Europe/Dublin', 'Europe/London', 'America/New_York', 'Asia/Kolkata'] } return ZONES }
+const isZone = (z) => { try { new Intl.DateTimeFormat('en', { timeZone: z }); return true } catch { return false } }
+
+// A timezone field with the browser's IANA list as suggestions; free text still works for older zone names.
+function TimezoneInput({ value, onChange, testid, ...p }) {
+  return (
+    <>
+      <Input list="huhq-zones" value={value || ''} onChange={(e) => onChange(e.target.value)} placeholder="Europe/Dublin" autoComplete="off" data-testid={testid} {...p} />
+      <datalist id="huhq-zones">{zones().map((z) => <option key={z} value={z} />)}</datalist>
+    </>
+  )
+}
 
 function BulkChannelEdit({ channels, onDone }) {
   const toast = useToast()
@@ -39,6 +55,8 @@ function BulkChannelEdit({ channels, onDone }) {
     for (const k of ['link_shortening', 'utm_enabled', 'notify_default']) if (f[k]) body.settings[k] = f[k] === 'on'
     if (f.disabled_days) body.settings.disabled_days = f.disabled_days
     if (!Object.keys(body.settings).length) delete body.settings
+    if (body.timezone && !isZone(body.timezone)) return toast(`“${body.timezone}” isn't a timezone - pick one from the list`, 'err')
+    if (!(await confirmAsync(`Apply these settings to ${plural(ids.length, 'channel')}? Fields you left empty stay as they are.`, { title: 'Bulk edit channels', ok: `Apply to ${ids.length}`, danger: false }))) return
     setBusy(true)
     try {
       const r = await post('/api/channels/bulk-settings', body)
@@ -62,7 +80,7 @@ function BulkChannelEdit({ channels, onDone }) {
         })}
       </div>
       <div className="grid gap-3 md:grid-cols-3">
-        <Field label="Timezone"><Input value={f.timezone || ''} onChange={(e) => set('timezone', e.target.value)} placeholder="Europe/Dublin" data-testid="bulk-ch-timezone" /></Field>
+        <Field label="Timezone"><TimezoneInput value={f.timezone} onChange={(v) => set('timezone', v)} testid="bulk-ch-timezone" /></Field>
         <Field label="Daily limit"><Input type="number" min={1} max={50} value={f.daily_limit || ''} onChange={(e) => set('daily_limit', e.target.value)} data-testid="bulk-ch-daily-limit" /></Field>
         <Field label="Weekly posting goal"><Input type="number" min={1} max={100} value={f.posting_goal || ''} onChange={(e) => set('posting_goal', e.target.value)} data-testid="bulk-ch-posting-goal" /></Field>
         <Field label="Queue"><Select value={f.paused || ''} onChange={(e) => set('paused', e.target.value)} data-testid="bulk-ch-paused" options={[['', 'Leave as is'], ['yes', 'Paused'], ['no', 'Running']]} /></Field>
@@ -111,14 +129,18 @@ function General() {
   const { settings, reload } = useStore()
   const toast = useToast()
   const [s, setS] = useState(settings)
-  const save = async () => { try { await put('/api/settings', s); await reload(); toast('Preferences saved') } catch (e) { toast(e.message, 'err') } }
+  const save = async () => {
+    if (!isZone(s.timezone)) return toast(`“${s.timezone || ''}” isn't a timezone - pick one from the list, e.g. Europe/Dublin`, 'err')
+    if (!Number.isInteger(s.hashtag_limit) || !Number.isInteger(s.default_daily_limit)) return toast('Limits must be whole numbers', 'err')
+    try { await put('/api/settings', s); await reload(); toast('Preferences saved') } catch (e) { toast(e.message, 'err') }
+  }
   return (
     <Card className="space-y-5 p-6" data-testid="settings-general">
       <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Default timezone (new channels)"><Input value={s.timezone} onChange={(e) => setS({ ...s, timezone: e.target.value })} data-testid="pref-timezone" /></Field>
+        <Field label="Default timezone (new channels)" hint="Each channel keeps its own timezone; change it on the channel's schedule."><TimezoneInput value={s.timezone} onChange={(v) => setS({ ...s, timezone: v })} testid="pref-timezone" /></Field>
         <Field label="Default posting choice"><Select className="w-full" value={s.default_when} onChange={(e) => setS({ ...s, default_when: e.target.value })} options={[['queue', 'Next available'], ['prioritize', 'Prioritize'], ['now', 'Publish now'], ['custom', 'Pick date & time']]} data-testid="pref-default-when" /></Field>
-        <Field label="Hashtag warning above" hint="House style - Instagram's hard limit is 30."><Input type="number" min={0} max={30} value={s.hashtag_limit} onChange={(e) => setS({ ...s, hashtag_limit: Number(e.target.value) })} data-testid="pref-hashtag-limit" /></Field>
-        <Field label="Default daily limit (new channels)"><Input type="number" min={0} value={s.default_daily_limit} onChange={(e) => setS({ ...s, default_daily_limit: Number(e.target.value) })} data-testid="pref-daily-limit" /></Field>
+        <Field label="Hashtag warning above" hint="House style - Instagram's hard limit is 30."><Input type="number" min={0} max={30} step={1} value={s.hashtag_limit} onChange={(e) => setS({ ...s, hashtag_limit: Number(e.target.value) })} data-testid="pref-hashtag-limit" /></Field>
+        <Field label="Default daily limit (new channels)" hint="Posts per channel per day, 0-50. Major news can override it."><Input type="number" min={0} max={50} step={1} value={s.default_daily_limit} onChange={(e) => setS({ ...s, default_daily_limit: Number(e.target.value) })} data-testid="pref-daily-limit" /></Field>
       </div>
       <div className="rounded-2xl bg-lav-50 p-4">
         <h3 className="mb-3 font-semibold">“Follow” call-to-action for videos</h3>
@@ -134,8 +156,49 @@ function General() {
   )
 }
 
+const PRESETS = [['huhbyte', 'Twice a day, every day (09:30, 18:30)'], ['weekdays-3', 'Weekdays, 3 a day (08:30, 12:30, 18:00)'], ['daily-1', 'Once a day at noon']]
+
+// Apply one posting schedule (a preset or another channel's times) to several channels at once.
+function BulkSchedule({ channels, onDone }) {
+  const toast = useToast()
+  const [src, setSrc] = useState('preset:huhbyte')
+  const [ids, setIds] = useState([])
+  const [busy, setBusy] = useState(false)
+  const targets = channels.filter((c) => `copy:${c.id}` !== src)
+  const picked = ids.filter((id) => targets.some((c) => c.id === id))
+  const apply = async () => {
+    if (!picked.length) return toast('Pick at least one channel', 'err')
+    const [kind, val] = src.split(':')
+    const what = kind === 'preset' ? `the “${PRESETS.find(([k]) => k === val)?.[1]}” schedule` : `@${channels.find((c) => c.id === val)?.username}'s posting times`
+    if (!(await confirmAsync(`Replace the posting times of ${plural(picked.length, 'channel')} with ${what}? Queued posts move to the new times.`, { title: 'Apply posting schedule', ok: `Apply to ${picked.length}`, danger: false }))) return
+    setBusy(true)
+    try {
+      const r = await post('/api/channels/bulk-settings', { channel_ids: picked, ...(kind === 'preset' ? { preset: val } : { copy_slots_from: val }) })
+      toast(`Updated ${plural(r.count, 'channel')}`, r.failed ? 'err' : undefined)
+      for (const x of r.results.filter((y) => !y.ok)) toast(`${channels.find((c) => c.id === x.id)?.username || x.id}: ${x.error}`, 'err')
+      setIds([]); onDone()
+    } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
+  }
+  return (
+    <div className="space-y-3 p-5" data-testid="bulk-schedule">
+      <div className="flex items-center gap-2"><CalendarClock className="size-4 text-lav-600" /><h3 className="font-semibold">Apply one schedule to several channels</h3></div>
+      <Field label="Schedule to apply"><Select className="w-full" value={src} onChange={(e) => setSrc(e.target.value)} data-testid="bulk-schedule-source"
+        options={[...PRESETS.map(([k, l]) => [`preset:${k}`, `Preset: ${l}`]), ...channels.map((c) => [`copy:${c.id}`, `Copy from @${c.username} (${c.slots.length} slots)`])]} /></Field>
+      <div className="flex flex-wrap items-center gap-2">
+        {targets.map((c) => {
+          const on = ids.includes(c.id)
+          return <button key={c.id} type="button" aria-pressed={on} data-testid={`bulk-schedule-pick-${c.id}`} onClick={() => setIds(on ? ids.filter((x) => x !== c.id) : [...ids, c.id])}
+            className={cx('flex cursor-pointer items-center gap-2 rounded-full border px-2 py-1 text-sm', on ? 'border-lav-500 bg-lav-100' : 'border-lav-200')}><ChannelAvatar ch={c} size={20} />@{c.username}</button>
+        })}
+        {targets.length > 1 && <Button size="sm" variant="ghost" onClick={() => setIds(picked.length === targets.length ? [] : targets.map((c) => c.id))} data-testid="bulk-schedule-all">{picked.length === targets.length ? 'Select none' : 'Select all'}</Button>}
+      </div>
+      <Button variant="primary" loading={busy} disabled={!picked.length} onClick={apply} data-testid="bulk-schedule-apply">Apply to {plural(picked.length, 'channel')}</Button>
+    </div>
+  )
+}
+
 function Schedules() {
-  const { channels } = useStore()
+  const { channels, reload } = useStore()
   return (
     <Card className="divide-y divide-lav-100" data-testid="settings-schedule">
       {channels.map((c) => (
@@ -143,8 +206,59 @@ function Schedules() {
           <ChannelAvatar ch={c} size={36} /><div className="flex-1"><div className="font-medium">@{c.username}</div><div className="text-xs text-muted">{c.slots.length} slots/week · {c.daily_limit}/day · {c.timezone}</div></div><span className="text-sm text-lav-700">Edit →</span>
         </a>
       ))}
-      {!channels.length && <p className="p-6 text-sm text-muted">Connect a channel first.</p>}
+      {!channels.length && <p className="p-6 text-sm text-muted" data-testid="settings-schedule-empty">Connect a channel first, then set when it posts. <a href="#/channels" className="text-lav-700 hover:underline" data-testid="settings-schedule-connect">Connect a channel</a></p>}
+      {channels.length > 0 && <BulkSchedule channels={channels} onDone={reload} />}
     </Card>
+  )
+}
+
+function Appearance() {
+  const [choice, setChoice] = useState(getThemeChoice())
+  const pick = (c) => { setTheme(c); setChoice(c) }
+  const opts = [['light', 'Light', Sun, 'Always light'], ['dark', 'Dark', Moon, 'Always dark'], ['system', 'Match system', Monitor, 'Follows your device setting']]
+  return (
+    <Card className="space-y-4 p-6" data-testid="settings-appearance">
+      <div><h3 className="font-semibold">Theme</h3><p className="text-sm text-muted">Saved in this browser, so each device can have its own. Press <Kbd>T</Kbd> anywhere to switch.</p></div>
+      <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Theme">
+        {opts.map(([k, l, I, d]) => (
+          <button key={k} type="button" role="radio" aria-checked={choice === k} onClick={() => pick(k)} data-testid={`appearance-${k}`}
+            className={cx('flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-left', choice === k ? 'border-lav-600 bg-lav-50' : 'border-lav-200 hover:bg-lav-50/50')}>
+            <I className="mt-0.5 size-5 text-lav-600" /><span><b className="block text-sm">{l}</b><span className="text-xs text-muted">{d}</span></span>
+          </button>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+function YourData() {
+  const toast = useToast()
+  const { can } = useStore()
+  const [pw, setPw] = useState('')
+  const remove = async () => {
+    try {
+      await post('/api/account/delete', /^\d{6}$/.test(pw) ? { code: pw } : { password: pw })
+      toast('Your account was deleted'); setTimeout(() => window.location.assign('/'), 600)
+    } catch (e) { toast(e.message, 'err') }
+  }
+  return (
+    <div className="space-y-4" data-testid="settings-data">
+      <Card className="space-y-3 p-6">
+        <div className="flex items-center gap-3"><Download className="size-5 text-lav-600" />
+          <div className="flex-1"><h3 className="font-semibold">Export your data</h3>
+            <p className="text-sm text-muted">{can.settings ? 'A JSON file with your account and the workspace: settings, libraries, channels with their posting times, posts and ideas.' : 'A JSON file with your account details.'} Passwords, API tokens, app keys and 2FA secrets are never included.</p></div></div>
+        <a href="/api/account/export" download className="inline-flex h-10 items-center gap-2 rounded-xl border border-lav-200 px-4 text-sm font-medium hover:border-lav-400" data-testid="data-export"><Download className="size-4" />Download export</a>
+      </Card>
+      <Card className="space-y-3 p-6" data-testid="data-delete">
+        <h3 className="font-semibold text-rose-700">Delete your account</h3>
+        <p className="text-sm text-ink-2">Removes your sign-in, sessions and API tokens. Posts you created stay with the workspace. If you are the only owner, transfer ownership in Settings › Team first.</p>
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Your password or 2FA code" className="min-w-64"><Input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} data-testid="data-delete-password" /></Field>
+          <ConfirmButton variant="danger" disabled={!pw} testid="data-delete-submit" title="Delete your account?" confirmLabel="Delete my account"
+            body="You'll be signed out everywhere and can't undo this. Ask an owner to invite you again if you want back in." onConfirm={remove}><Trash2 className="size-4" />Delete account</ConfirmButton>
+        </div>
+      </Card>
+    </div>
   )
 }
 
@@ -162,7 +276,7 @@ function PublicUrl() {
   const start = async (kind) => { setBusy(kind); try { const r = await post('/api/tunnel/start', { kind, domain }); setT(r); setCurrent(r.public_base_url || ''); r.error ? toast(r.error, 'err') : toast('Tunnel running'); reload() } finally { setBusy('') } }
   return (
     <Card className="space-y-5 p-6" data-testid="settings-public-url">
-      <p className="text-sm text-ink-2">Instagram (and TikTok photo posts) download your media from a public https URL. HuhQueue serves media and OAuth callbacks from a separate “edge” port (<code>{settings.edge_port}</code>) - only that port is exposed. Your dashboard stays on localhost.</p>
+      <p className="text-sm text-ink-2">Instagram (and TikTok photo posts) download your media from a public https URL. HuhbyteAI serves media and OAuth callbacks from a separate “edge” port (<code>{settings.edge_port}</code>) - only that port is exposed. Your dashboard stays on localhost.</p>
       <div className="flex items-center gap-3 rounded-2xl bg-lav-50 p-4">
         <span className={cx('size-2.5 rounded-full', current ? 'bg-emerald-500' : 'bg-zinc-300')} />
         <span className="text-sm">Current public URL: <b data-testid="public-url-current">{current || 'none'}</b>{settings.public_base_url_from_env && <Badge tone="gray" className="ml-2">from .env</Badge>}</span>
@@ -277,9 +391,20 @@ function Api() {
   const [limits, setLimits] = useState({})
   const [editing, setEditing] = useState(null)
   const [minted, setMinted] = useState(null)
-  const load = () => get('/api/tokens').then(setData)
+  const [sel, setSel] = useState([])
+  const load = () => get('/api/tokens').then((d) => { setData(d); setSel((s) => s.filter((id) => d.tokens.some((t) => t.id === id))) }).catch((e) => toast(e.message, 'err'))
   useEffect(() => { load() }, [])
   if (!data) return null
+  const revokeMany = async () => {
+    if (!(await confirmAsync(`Anything using ${sel.length === 1 ? 'it' : 'them'} (agents, scripts, MCP clients) stops working at once. This can't be undone.`, { title: `Revoke ${plural(sel.length, 'token')}?`, ok: `Revoke ${sel.length}` }))) return
+    try { const r = await post('/api/tokens/bulk-revoke', { ids: sel }); toast(`Revoked ${plural(r.count, 'token')}`); setSel([]); load() } catch (e) { toast(e.message, 'err') }
+  }
+  const create = async () => {
+    if (!form.name.trim()) return toast('Give the token a name, e.g. claude-desktop', 'err')
+    if (!form.scopes.length) return toast('Tick at least one scope', 'err')
+    if (!Number.isInteger(form.rate_per_min) || form.rate_per_min < 1 || form.rate_per_min > 10000) return toast('Rate limit must be a whole number from 1 to 10000', 'err')
+    try { setMinted(await post('/api/tokens', { ...form, name: form.name.trim(), ...limitsPayload(limits) })); load() } catch (e) { toast(e.message, 'err') }
+  }
   const toggle = (k, v) => setForm({ ...form, [k]: form[k].includes(v) ? form[k].filter((x) => x !== v) : [...form[k], v] })
   const mcp = JSON.stringify({ mcpServers: { huhqueue: { command: 'huhqueue', args: ['mcp'], env: { HUHQ_URL: window.location.origin, HUHQ_API_TOKEN: minted?.token || 'hq_…' } } } }, null, 2)
   return (
@@ -295,7 +420,7 @@ function Api() {
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="token-name" /></Field>
-          <Field label="Rate limit (requests / minute)"><Input type="number" value={form.rate_per_min} onChange={(e) => setForm({ ...form, rate_per_min: Number(e.target.value) })} data-testid="token-rate" /></Field>
+          <Field label="Rate limit (requests / minute)"><Input type="number" min={1} max={10000} step={1} value={form.rate_per_min} onChange={(e) => setForm({ ...form, rate_per_min: Number(e.target.value) })} data-testid="token-rate" /></Field>
         </div>
         <div><div className="mb-2 text-[13px] font-medium text-ink-2">Scopes</div><div className="flex flex-wrap gap-2">{Object.entries(data.scopes).map(([k, d]) => (
           <label key={k} title={d} className={cx('flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-sm', form.scopes.includes(k) ? 'border-lav-600 bg-lav-100' : 'border-lav-200')}><input type="checkbox" className="accent-lav-600" checked={form.scopes.includes(k)} onChange={() => toggle('scopes', k)} data-testid={`token-scope-${k}`} />{k}</label>))}</div></div>
@@ -306,24 +431,34 @@ function Api() {
           <summary className="cursor-pointer text-sm font-medium">Safety limits <span className="text-muted">(daily caps, channels, expiry)</span></summary>
           <div className="pt-4"><TokenLimitFields value={limits} onChange={setLimits} /></div>
         </details>
-        <Button variant="primary" onClick={async () => { try { setMinted(await post('/api/tokens', { ...form, ...limitsPayload(limits) })); load() } catch (e) { toast(e.message, 'err') } }} data-testid="token-create"><KeyRound className="size-4" />Create token</Button>
+        <Button variant="primary" onClick={create} data-testid="token-create"><KeyRound className="size-4" />Create token</Button>
         {minted && <div className="space-y-2 rounded-2xl bg-[#141020] p-4 text-[#f3ecff]" data-testid="token-minted"><p className="text-xs">Copy now - shown once:</p><code className="block break-all text-sm text-white">{minted.token}</code><p className="pt-2 text-xs">MCP client config:</p><pre className="overflow-auto text-[11px]">{mcp}</pre></div>}
       </Card>
       <Card className="p-6">
-        <h3 className="mb-3 font-semibold">Tokens</h3>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <h3 className="flex-1 font-semibold">Tokens <span className="text-muted">({data.tokens.length})</span></h3>
+          {data.tokens.length > 0 && <label className="flex items-center gap-2 text-sm text-muted">
+            <input type="checkbox" className="size-4 accent-lav-600" aria-label="Select all tokens" data-testid="token-select-all" checked={sel.length === data.tokens.length}
+              onChange={(e) => setSel(e.target.checked ? data.tokens.map((t) => t.id) : [])} />{sel.length ? `${sel.length} selected` : 'Select all'}</label>}
+          {sel.length > 0 && <Button size="sm" variant="danger" onClick={revokeMany} data-testid="token-bulk-revoke"><Trash2 className="size-3.5" />Revoke {sel.length}</Button>}
+        </div>
         <ul className="divide-y divide-lav-100">
           {data.tokens.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="token-row">
+            <li key={t.id} className={cx('flex flex-wrap items-center gap-3 py-3 text-sm', sel.includes(t.id) && 'bg-lav-50')} data-testid="token-row">
+              <input type="checkbox" className="size-4 accent-lav-600" aria-label={`Select ${t.name}`} data-testid="token-select" checked={sel.includes(t.id)}
+                onChange={(e) => setSel(e.target.checked ? [...sel, t.id] : sel.filter((x) => x !== t.id))} />
               <b>{t.name}</b><code className="text-xs text-muted">{t.prefix}…</code>{t.scopes.map((s) => <Badge key={s} tone="lav">{s}</Badge>)}
               {t.require_approval ? <Badge tone="amber">approval</Badge> : <Badge tone="red">direct publish</Badge>}
               <TokenLimitBadges t={t} />
               <span className="text-xs text-muted">{t.rate_per_min}/min · last used {t.last_used_at ? new Date(t.last_used_at).toLocaleString() : 'never'}</span>
               <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setEditing(t)} data-testid="token-edit-limits">Limits</Button>
-              <Button size="sm" variant="ghost" onClick={async () => { await patch(`/api/tokens/${t.id}`, { require_approval: !t.require_approval }); load() }} data-testid="token-toggle-approval">{t.require_approval ? 'Allow direct' : 'Require approval'}</Button>
-              <Button size="sm" variant="danger-ghost" onClick={async () => { await del(`/api/tokens/${t.id}`); load(); toast('Token revoked') }} data-testid="token-revoke"><Trash2 className="size-3.5" />Revoke</Button>
+              <Button size="sm" variant="ghost" onClick={async () => { try { await patch(`/api/tokens/${t.id}`, { require_approval: !t.require_approval }); load() } catch (e) { toast(e.message, 'err') } }} data-testid="token-toggle-approval">{t.require_approval ? 'Allow direct' : 'Require approval'}</Button>
+              <ConfirmButton size="sm" variant="danger-ghost" testid="token-revoke" title={`Revoke “${t.name}”?`} confirmLabel="Revoke"
+                body="Anything using this token stops working at once. This can't be undone."
+                onConfirm={async () => { try { await del(`/api/tokens/${t.id}`); toast('Token revoked') } catch (e) { toast(e.message, 'err') } load() }}><Trash2 className="size-3.5" />Revoke</ConfirmButton>
             </li>
           ))}
-          {!data.tokens.length && <li className="py-3 text-sm text-muted">No tokens yet.</li>}
+          {!data.tokens.length && <li className="py-3 text-sm text-muted" data-testid="token-empty">No tokens yet. Create one above to connect the CLI, a script or an AI agent over MCP.</li>}
         </ul>
       </Card>
       <AuditLog />
@@ -341,7 +476,7 @@ function About() {
   const { settings } = useStore()
   return (
     <Card className="space-y-2 p-6 text-sm" data-testid="settings-about">
-      <p><b>HuhQueue</b> {settings.version} - free, self-hosted social scheduler. MIT licence.</p>
+      <p><b>HuhbyteAI</b> {settings.version} - free, open-source social scheduler and link-in-bio. MIT licence.</p>
       <p>Data folder: <code>{settings.data_dir}</code></p>
       <p>Instagram app keys: {settings.configured.instagram ? '✓' : '✗'} · TikTok: {settings.configured.tiktok ? '✓' : '✗'} (audited: {String(settings.tiktok_audited)}) · YouTube: {settings.configured.youtube ? '✓' : '✗'} (verified: {String(settings.youtube_verified)}) · ffmpeg: {settings.ffmpeg ? '✓' : '✗'}</p>
     </Card>
@@ -363,7 +498,7 @@ export default function SettingsPage() {
   const sec = query.section || 'general'
   const groups = GROUPS.map(([g, items]) => [g, items.filter(([k]) => k !== 'team' || can.manage_team)])
     .filter(([g]) => can.settings || ['Account', 'Other'].includes(g))
-  const Body = { general: General, ai: AiSettings, 'app-keys': AppKeysSection, schedule: Schedules, 'public-url': PublicUrl, library: LibraryEditor, notifications: Notifications, api: Api, security: SecuritySection, team: TeamSection, shortcuts: Shortcuts, about: About, channels: ChannelsSection, webhooks: WebhooksSection }[sec] || General
+  const Body = { general: General, ai: AiSettings, 'app-keys': AppKeysSection, schedule: Schedules, appearance: Appearance, data: YourData, 'public-url': PublicUrl, library: LibraryEditor, notifications: Notifications, api: Api, security: SecuritySection, team: TeamSection, shortcuts: Shortcuts, about: About, channels: ChannelsSection, webhooks: WebhooksSection }[sec] || General
   const label = SECTIONS.find(([k]) => k === sec)?.[1] || 'Preferences'
   return (
     <div className="grid gap-8 lg:grid-cols-[232px_1fr]" data-testid="page-settings">

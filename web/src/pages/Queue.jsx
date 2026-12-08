@@ -1,8 +1,9 @@
 import { Reorder } from 'motion/react'
 import { CalendarDays, Grid3x3, ListOrdered, PenSquare, Settings2, Inbox, List, ShieldCheck, Send, AlertCircle, FileText, Hand } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { get, post } from '../api'
-import { go, setQuery, useRoute } from '../router'
+import { go, setQuery, setTab, useRoute } from '../router'
+import { isAbort } from '../lib/abortable'
 import { useStore } from '../store'
 import { Badge, Button, Empty, SkeletonList, Tabs, useToast } from '../ui'
 import PostCard from '../components/PostCard'
@@ -41,18 +42,27 @@ export default function Queue() {
   const fl = useFilters({ fields })
   const filterKey = fields.map((k) => fl.f[k]).join('|')
 
+  // every load cancels the one before it: a slow answer for the previous tab or channel never lands on this one
+  const ac = useRef(null)
   const load = async () => {
-    const params = fl.params({ status })
-    if (cid) params.set('channel_id', cid)
-    setRows(await get('/api/posts?' + params))
-    const cp = fl.params(); cp.delete('status'); if (cid) cp.set('channel_id', cid)
-    const all = await get('/api/posts?' + cp)
-    const c = {}
-    for (const [k, , st] of TABS) c[k] = all.filter((t) => st.split(',').includes(t.status)).length
-    setCounts(c)
-    if (cid) get(`/api/channels/${cid}/publish-summary?days=14`).then(setSum).catch(() => setSum(null))
+    ac.current?.abort()
+    const c = new AbortController()
+    ac.current = c
+    const signal = c.signal
+    try {
+      const params = fl.params({ status })
+      if (cid) params.set('channel_id', cid)
+      const cp = fl.params(); cp.delete('status'); if (cid) cp.set('channel_id', cid)
+      const [r, all] = await Promise.all([get('/api/posts?' + params, { signal }), get('/api/posts?' + cp, { signal })])
+      if (signal.aborted) return
+      setRows(r)
+      const n = {}
+      for (const [k, , st] of TABS) n[k] = all.filter((t) => st.split(',').includes(t.status)).length
+      setCounts(n)
+      if (cid) get(`/api/channels/${cid}/publish-summary?days=14`, { signal }).then((x) => !signal.aborted && setSum(x)).catch((e) => !isAbort(e) && setSum(null))
+    } catch (e) { if (!isAbort(e) && !signal.aborted) { toast(e.message, 'err'); setRows((x) => x || []) } }
   }
-  useEffect(() => { setPicked([]); setSum(null); load() }, [cid, tab, filterKey])
+  useEffect(() => { setPicked([]); setSum(null); setRows(null); load(); return () => ac.current?.abort() }, [cid, tab, filterKey])
   // a deep link to one post (#/queue?post=…, e.g. from a notification) opens the tab that post is in
   useEffect(() => {
     if (!query.post || query.tab) return
@@ -108,7 +118,7 @@ export default function Queue() {
       <FilterBar fl={fl} fields={fields} page="publish" lockChannel={!!cid} />
 
       <div className="flex flex-wrap items-center gap-3">
-        <Tabs testid="queue-tabs" value={tab} onChange={(v) => setQuery({ tab: v })} items={TABS.map(([v, l]) => [v, l, counts[v]])} />
+        <Tabs testid="queue-tabs" value={tab} label="Post status" onChange={(v) => setTab({ tab: v })} items={TABS.map(([v, l]) => [v, l, counts[v]])} />
         {cid && <a href="#/queue" className="ml-auto text-[13px] font-medium text-lav-700 hover:underline" data-testid="queue-filter-all">All channels</a>}
       </div>
 
@@ -118,7 +128,7 @@ export default function Queue() {
       {rows === null ? <SkeletonList rows={3} testid="queue-loading" /> : rows.length === 0 && !slots.length ? (
         <Empty icon={{ queue: Inbox, drafts: FileText, approvals: ShieldCheck, action: Hand, sent: Send, failed: AlertCircle }[tab] || Inbox} title={{ queue: 'Your queue is empty', drafts: 'No drafts', approvals: 'Nothing waiting for approval', action: 'Nothing for you to finish', sent: 'Nothing sent yet', failed: 'No failed posts' }[tab]}
           action={tab === 'queue' && <Button data-testid="queue-create-post" variant="primary" onClick={() => setQuery({ compose: 'new', channels: cid || '' })}>Create post</Button>}>
-          {{ queue: 'Line up a few posts and HuhQueue drops each one into the channel’s next posting slot.',
+          {{ queue: 'Line up a few posts and HuhbyteAI drops each one into the channel’s next posting slot.',
             drafts: 'Save anything half-finished here. Drafts never go out until you queue them.',
             approvals: 'Posts from contributors and agent tokens wait here. Approve, or reject with a note saying what to change.',
             action: '“Notify me” posts and TikTok inbox uploads appear here when it is time to finish them in the app.',

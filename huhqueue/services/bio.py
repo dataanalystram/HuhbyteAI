@@ -604,7 +604,7 @@ def import_bio(core, payload: dict, request=None) -> dict:
     data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
     page = data.get("page") if isinstance(data.get("page"), dict) else data
     if not isinstance(page, dict) or not isinstance(page.get("blocks", []), list):
-        raise GrowthError("Not a HuhQueue bio export (expected {kind:'huhqueue.bio', page:{...}})")
+        raise GrowthError("Not a HuhbyteAI bio export (expected {kind:'huhqueue.bio', page:{...}})")
     body = {k: page[k] for k in EXPORT_KEYS if k in page and k != "domain"}   # a domain is never copied (it is unique)
     body["slug"] = (payload.get("slug") or page.get("slug") or "").strip().lower()
     body["published"] = bool(payload.get("published", False))
@@ -751,16 +751,16 @@ def page_for_domain(core, host: str) -> str | None:
 
 
 def domain_check(core, pid: str, request=None) -> dict:
-    """What to point at HuhQueue for the custom domain, and whether it already resolves here."""
+    """What to point at HuhbyteAI for the custom domain, and whether it already resolves here."""
     import socket
     with core.db.session() as s:
         p = _bio(s, pid)
         domain = p.domain
     target = urlsplit(base_url(core, request)).hostname or ""
     out = {"domain": domain, "target": target, "resolves": False, "records": [],
-           "steps": [f"Add a CNAME record: {domain or 'links.example.com'} -> {target or 'your HuhQueue host'} (or an A record to its IP).",
-                     "Route the domain to HuhQueue's UI (or edge) port in your proxy (Caddy / Cloudflare Tunnel / nginx); HTTPS comes from the proxy.",
-                     "Open the domain: HuhQueue serves this bio page at / for that host name."]}
+           "steps": [f"Add a CNAME record: {domain or 'links.example.com'} -> {target or 'your HuhbyteAI host'} (or an A record to its IP).",
+                     "Route the domain to HuhbyteAI's UI (or edge) port in your proxy (Caddy / Cloudflare Tunnel / nginx); HTTPS comes from the proxy.",
+                     "Open the domain: HuhbyteAI serves this bio page at / for that host name."]}
     if not domain:
         return out
     try:
@@ -981,7 +981,7 @@ def _render(core, s, p: BioPage, preview: bool = False, flash: str = "", base: s
                  f'<a href="https://www.linkedin.com/sharing/share-offsite/?url={quote(url)}" rel="noopener" target="_blank">LinkedIn</a>'
                  f'<a href="https://wa.me/?text={quote(url)}" rel="noopener" target="_blank">WhatsApp</a>'
                  f'<a href="mailto:?subject={quote(d["title"])}&amp;body={quote(url)}">Email</a></nav>')
-    footer = "" if st.get("hide_branding") else '<footer>Made with HuhQueue · <a href="https://github.com/dataanalystram/HuhbyteAI">open source</a></footer>'
+    footer = "" if st.get("hide_branding") else '<footer>Made with HuhbyteAI · <a href="https://huhbyteai.com">huhbyteai.com</a></footer>'
     title = st.get("seo_title") or d["title"]
     desc = st.get("seo_description") or d["bio"][:160]
     og_img = st.get("og_image") or d["avatar_url"]

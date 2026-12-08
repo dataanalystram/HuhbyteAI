@@ -72,7 +72,7 @@ You need an Instagram **Business or Creator** account. A personal account can sw
 
 Permissions requested: `instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_comments` and `instagram_business_manage_insights`.
 
-Facebook: Facebook Pages are not a HuhbyteAI channel yet. If you link a Page to the Instagram account in Meta, Instagram music and collaborators work, but signing in through Facebook Login isn't built yet.
+Facebook: Facebook Pages are not a HuhbyteAI channel yet. If you link a Page to the Instagram account in Meta, Instagram music and collaborators work, but signing in through Facebook Login is not built yet.
 
 ## 4. YouTube
 
@@ -91,7 +91,9 @@ Until Google verifies the project, uploads stay **private**, and test-mode login
 
 ## 5. X (Twitter)
 
-1. Go to <https://developer.x.com/en/portal/dashboard> and create a Project and an App. The Free tier allows a small number of posts a month.
+> **What it costs:** the X API is **pay-per-use**, billed by X, not by HuhbyteAI. Per X's own pricing page (<https://docs.x.com/x-api/getting-started/pricing>, checked December 2026) a post costs about **$0.015**, and a post that contains a link about **$0.20**. You buy credits in the X Developer Console and can set a spending limit there. Prices change, so check <https://developer.x.com> before you start. **HuhbyteAI never charges you anything** and adds no fee.
+
+1. Go to <https://developer.x.com/en/portal/dashboard> and create a Project and an App. Buy a small amount of credits and set a spending limit.
 2. Go to **User authentication settings → Set up**:
    - Permissions: **Read and write**.
    - Type of app: **Web App, Automated App or Bot**.

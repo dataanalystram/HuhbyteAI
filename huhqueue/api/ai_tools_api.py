@@ -79,8 +79,9 @@ def add_ai_tools_routes(app: FastAPI, core) -> None:
     def groups_delete(gid: str):
         with core.db.session() as s:
             g = s.get(ChannelGroup, gid)
-            if g:
-                s.delete(g)
+            if not g:
+                raise HTTPException(404, "Group not found")
+            s.delete(g)
         return {"ok": True}
 
 

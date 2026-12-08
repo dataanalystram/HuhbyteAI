@@ -3,7 +3,7 @@
 Personal profile ("Share on LinkedIn" + "Sign In with LinkedIn using OpenID Connect", no review needed):
   GET  https://www.linkedin.com/oauth/v2/authorization      consent (scopes: openid profile email w_member_social)
   POST https://www.linkedin.com/oauth/v2/accessToken        code -> access token (60 days; refresh tokens only for
-                                                            approved partners, so HuhQueue warns 7 days before expiry)
+                                                            approved partners, so HuhbyteAI warns 7 days before expiry)
   GET  https://api.linkedin.com/v2/userinfo                 sub -> author urn:li:person:{sub}
 
 Company pages (Community Management API; LinkedIn wants it to be the ONLY product on its app, so it is a separate
@@ -251,6 +251,10 @@ class LinkedInConnector(Connector):
              "help": "Defaults to the first link in the text."},
             {"key": "link_preview", "label": "Build a link preview", "type": "toggle", "default": True,
              "help": "Reads the page's title, description and image, as LinkedIn's API does not."},
+            {"key": "link_title", "label": "Link preview title", "type": "text", "default": "",
+             "help": "Leave empty to use the page's own title.", "show_if": {"link_preview": [True]}},
+            {"key": "link_description", "label": "Link preview description", "type": "textarea", "default": "",
+             "help": "Leave empty to use the page's own description.", "show_if": {"link_preview": [True]}},
             {"key": "first_comment", "label": "First comment", "type": "textarea", "default": "",
              "help": "Posted under the post right after it goes out (good for links)."},
         ]
@@ -388,27 +392,9 @@ class LinkedInConnector(Connector):
         return (self._json("GET", f"{REST}/videos/{quote(urn, safe='')}", tok).get("status") or "PROCESSING").upper()
 
     def read_preview(self, url: str) -> dict:
-        """og:title / og:description / og:image of a page (best effort)."""
-        try:
-            r = self.http.get(url, headers={"User-Agent": "Mozilla/5.0 (HuhQueue link preview)"}, follow_redirects=True)
-            page = r.text[:400_000] if r.status_code < 400 else ""
-        except httpx.HTTPError:
-            page = ""
-
-        def meta(*names):
-            for n in names:
-                m = (re.search(rf'<meta[^>]+(?:property|name)=["\']{re.escape(n)}["\'][^>]*content=["\']([^"\']*)', page, re.I)
-                     or re.search(rf'<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name)=["\']{re.escape(n)}["\']', page, re.I))
-                if m and m.group(1).strip():
-                    return html.unescape(m.group(1).strip())
-            return ""
-        title = meta("og:title", "twitter:title")
-        if not title:
-            t = re.search(r"<title[^>]*>(.*?)</title>", page, re.I | re.S)
-            title = html.unescape(t.group(1).strip()) if t else ""
-        img = meta("og:image", "twitter:image")
-        return {"title": title[:200] or url, "description": meta("og:description", "description", "twitter:description")[:300],
-                "image": urljoin(url, img) if img else ""}
+        """og:title / og:description / og:image of a page (best effort), fetched through netguard."""
+        from ..services.unfurl import read_meta
+        return read_meta(url, use_cache=False)
 
     # ------------------------------------------------------------------ publishing
     def _post_body(self, ctx: PublishContext, author: str) -> dict:
@@ -441,16 +427,19 @@ class LinkedInConnector(Connector):
         elif fmt == "article":
             url = opts.get("link") or first_url(ctx.caption)
             pv = self.read_preview(url)
-            art = {"source": url, "title": pv["title"]}
-            if pv["description"]:
-                art["description"] = pv["description"]
-            if pv["image"]:
+            # the composer's link card lets people edit the title / description; their edits win
+            title = str(opts.get("link_title") or "").strip()[:200] or pv["title"]
+            desc = str(opts.get("link_description") or "").strip()[:300] or pv["description"]
+            art = {"source": url, "title": title}
+            if desc:
+                art["description"] = desc
+            if pv["image"] and not opts.get("link_no_image"):
+                from .. import netguard
                 try:
-                    r = self.http.get(pv["image"], follow_redirects=True)
-                    if r.status_code < 400 and r.content:
-                        art["thumbnail"] = self.upload_image(tok, author, r.content,
-                                                             r.headers.get("content-type", "image/jpeg").split(";")[0])
-                except (httpx.HTTPError, RetryableError, PermanentError):
+                    r = netguard.fetch(pv["image"], max_bytes=5_000_000, truncate=False, accept="image/*")
+                    if r.status < 400 and r.body and r.content_type.startswith("image/"):
+                        art["thumbnail"] = self.upload_image(tok, author, r.body, r.content_type)
+                except (netguard.FetchError, httpx.HTTPError, RetryableError, PermanentError):
                     st["warnings"].append("Link preview image could not be uploaded - posted without it.")
             st["article"] = art
         st["uploaded"] = True

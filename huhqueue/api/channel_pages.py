@@ -318,6 +318,12 @@ def share_caption(ch: Channel, d: dict) -> str:
 
 # ------------------------------------------------------------------------------------------------ routes
 def add_channel_page_routes(app: FastAPI, core) -> None:
+    def _needs_reconnect(cid: str, e) -> None:
+        with core.db.session() as s:
+            ch = s.get(Channel, cid)
+            if ch and ch.status != "needs_reconnect":
+                ch.status, ch.status_detail = "needs_reconnect", e.message
+
     def channel(s, cid) -> Channel:
         ch = s.get(Channel, cid)
         if not ch:
@@ -326,6 +332,20 @@ def add_channel_page_routes(app: FastAPI, core) -> None:
 
     def bad(e: Exception):
         raise HTTPException(400, str(e)) from e
+
+    def id_list(v) -> list[str]:
+        """A bulk `ids` body field: a non-empty list of id strings, at most 500 (a string or object is a 400)."""
+        from ..teams import ids_arg
+        try:
+            return ids_arg(v)
+        except Exception as e:  # noqa: BLE001 - TeamError carries the message
+            bad(e)
+
+    def text_field(payload: dict, key: str) -> str:
+        v = payload.get(key)
+        if v is not None and not isinstance(v, str):
+            bad(ValueError(f"'{key}' must be text"))
+        return v or ""
 
     # ---- settings
     @app.get("/api/channels/{cid}/settings", tags=["channels"])
@@ -497,14 +517,15 @@ def add_channel_page_routes(app: FastAPI, core) -> None:
         with core.db.session() as s:
             channel(s, cid)
             qry = select(Comment).where(Comment.channel_id == cid, Comment.is_own.is_(False), Comment.status != "resolved")
-            if payload.get("ids"):
-                qry = qry.where(Comment.id.in_(list(payload["ids"])))
-            elif payload.get("media_external_id"):
-                qry = qry.where(Comment.media_external_id == payload["media_external_id"])
-            elif not payload.get("all"):
+            media_ext, only_status = text_field(payload, "media_external_id"), text_field(payload, "only_status")
+            if payload.get("ids") is not None:
+                qry = qry.where(Comment.id.in_(id_list(payload["ids"])))
+            elif media_ext:
+                qry = qry.where(Comment.media_external_id == media_ext)
+            elif payload.get("all") is not True:
                 bad(ValueError("Send ids, media_external_id or all: true"))
-            if payload.get("only_status"):
-                qry = qry.where(Comment.status == payload["only_status"])
+            if only_status:
+                qry = qry.where(Comment.status == only_status)
             n = 0
             for c in s.scalars(qry):
                 c.status = "resolved"
@@ -529,7 +550,7 @@ def add_channel_page_routes(app: FastAPI, core) -> None:
             return {"supported": ok, "provider": ch.provider, "network": names.get(ch.provider, ch.provider),
                     "supported_networks": [{"provider": p, "name": names[p]} for p in supported], "items": items,
                     "open": sum(i["status"] == "open" for i in items),
-                    "message": "" if ok else f"Mentions aren't available for {names.get(ch.provider, ch.provider)} yet - HuhQueue only "
+                    "message": "" if ok else f"Mentions aren't available for {names.get(ch.provider, ch.provider)} yet - HuhbyteAI only "
                     "shows mentions where the network's official API exposes them. Comments on your posts still arrive in the Comments tab."}
 
     @app.post("/api/channels/{cid}/mentions/sync", tags=["community"])
@@ -538,8 +559,12 @@ def add_channel_page_routes(app: FastAPI, core) -> None:
         from ..services import community as community_svc
         with core.db.session() as s:
             channel(s, cid)
+        from ..connectors import AuthError
         try:
             return {"new": community_svc.sync_mentions(core, cid)}
+        except AuthError as e:   # expired / revoked login: flag the channel, answer 409 reconnect_channel (app.py)
+            _needs_reconnect(cid, e)
+            raise
         except ConnectorError as e:
             raise HTTPException(502, e.message) from e
 
@@ -548,8 +573,8 @@ def add_channel_page_routes(app: FastAPI, core) -> None:
     def comments_bulk(payload: dict = Body(...)):
         from ..services import community as community_svc
         try:
-            return community_svc.bulk(core, list(payload.get("ids") or []), payload.get("action") or "",
-                                      payload.get("text") or "", payload.get("saved_reply_id") or "")
+            return community_svc.bulk(core, id_list(payload.get("ids")), text_field(payload, "action"),
+                                      text_field(payload, "text"), text_field(payload, "saved_reply_id"))
         except ValueError as e:
             bad(e)
         except KeyError as e:

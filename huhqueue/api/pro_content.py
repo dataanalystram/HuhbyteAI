@@ -13,9 +13,9 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, or_, select
 
 from .. import actions as reg
-from ..actions import B, I, S, SA, WHEN, Action
+from ..actions import B, I, S, WHEN, Action
 from ..core import utcnow
-from ..models import Channel, Comment, Contact, Event, Idea, Media, Post, PostNote, PostTarget, Revision
+from ..models import Channel, Idea, Media, Post, PostNote, PostTarget, Revision
 from ..services import posts as posts_svc
 from ..services import scheduling
 from ..services.events import record
@@ -83,10 +83,12 @@ def recommend(s, ch: Channel, goal: int) -> dict:
     for d, h in ranked:                         # then allow a second slot on a day
         if len(picks) < goal and (d, h) not in picks:
             picks.append((d, h))
-    while len(picks) < goal:                    # custom goals bigger than the research list: spread evenly
-        d, h = len(picks) % 7, 9 + (len(picks) // 7) * 4
+    k = 0
+    while len(picks) < goal and k < 7 * 24:     # custom goals bigger than the research list: spread evenly
+        d, h = k % 7, (9 + (k // 7) * 4) % 24   # (audit 2026-12: indexing by len(picks) spun forever on a taken cell)
         if (d, h) not in picks:
             picks.append((d, h))
+        k += 1
     picks.sort()
     times = [{"weekday": d, "day": DAYS[d], "start": f"{h:02d}:00", "end": f"{(h + 1) % 24:02d}:00",
               "time": f"{h:02d}:{_minute(ch.id, d):02d}"} for d, h in picks]
@@ -138,45 +140,6 @@ def media_usage(s, mid: str) -> dict:
                                                          "caption": (t.caption or "")[:80]} for t in targets.values()],
             "ideas": [{"id": i.id, "title": i.title} for i in ideas]}
 
-
-# --------------------------------------------------------------------------------------------- contacts
-def contact_rows(s, q: str = "") -> list[dict]:
-    rows = s.execute(select(Comment.author, func.count(), func.min(Comment.at), func.max(Comment.at),
-                            func.sum(func.iif(Comment.status == "open", 1, 0)), func.sum(func.iif(Comment.flagged, 1, 0)),
-                            func.sum(func.iif(Comment.text.like("%?%"), 1, 0)), func.group_concat(Comment.channel_id.distinct()))
-                     .where(Comment.is_own.is_(False), Comment.author != "").group_by(Comment.author)).all()
-    extra = {c.handle: c for c in s.scalars(select(Contact))}
-    out = []
-    for author, n, first, last, open_, flagged, questions, chans in rows:
-        c = extra.get(author)
-        if q and q.lower() not in (author + " " + (c.notes if c else "") + " " + " ".join(c.tags if c else [])).lower():
-            continue
-        out.append({"id": c.id if c else "", "handle": author, "name": (c.name if c else "") or author, "comments": n,
-                    "first_seen": posts_svc.iso(first), "last_seen": posts_svc.iso(last), "open": open_ or 0, "flagged": flagged or 0,
-                    "questions": questions or 0, "channel_ids": (chans or "").split(","), "notes": c.notes if c else "",
-                    "tags": c.tags if c else [], "assignee": c.assignee if c else ""})
-    return sorted(out, key=lambda x: x["last_seen"] or "", reverse=True)
-
-
-SEGMENTS = {
-    "superfans": ("Superfans", "3+ comments", lambda c: c["comments"] >= 3),
-    "new": ("New", "first comment in the last 7 days", lambda c: (c["first_seen"] or "") >= posts_svc.iso(utcnow() - timedelta(days=7))),
-    "questions": ("Asked a question", "a comment with a '?'", lambda c: c["questions"] > 0),
-    "unanswered": ("Waiting for you", "has an unanswered comment", lambda c: c["open"] > 0),
-    "flagged": ("Flagged", "a flagged comment", lambda c: c["flagged"] > 0),
-    "assigned": ("Assigned", "assigned to someone", lambda c: bool(c["assignee"])),
-}
-
-
-def _ensure_contact(s, handle: str) -> Contact:
-    c = s.scalar(select(Contact).where(Contact.handle == handle))
-    if not c:
-        if not s.scalar(select(func.count()).select_from(Comment).where(Comment.author == handle)):
-            raise HTTPException(404, "Contact not found")
-        c = Contact(handle=handle, name=handle)
-        s.add(c)
-        s.flush()
-    return c
 
 
 # --------------------------------------------------------------------------------------------- routes
@@ -241,8 +204,13 @@ def add_content_routes(app: FastAPI, core) -> None:
             conn = core.connectors.get(ch.provider)
             if not conn or not hasattr(conn, "list_playlists"):
                 return []
+            from ..connectors import AuthError
             try:
                 return conn.list_playlists(core.channel_auth(ch))
+            except AuthError as e:   # expired / revoked login: flag the channel, answer 409 reconnect_channel (app.py)
+                ch.status, ch.status_detail = "needs_reconnect", e.message
+                s.commit()
+                raise
             except Exception as e:   # noqa: BLE001 - surface as an empty list with a reason
                 raise HTTPException(502, f"Could not load playlists: {getattr(e, 'message', e)}") from e
 
@@ -277,6 +245,8 @@ def add_content_routes(app: FastAPI, core) -> None:
     @app.get("/api/posts/{post_id}/revisions", tags=["revisions"])
     def revisions(post_id: str):
         with core.db.session() as s:
+            if not s.get(Post, post_id):
+                raise HTTPException(404, "Post not found")
             return [{"rev": r.rev, "at": posts_svc.iso(r.at), "actor": r.actor, "snapshot": r.snapshot}
                     for r in s.scalars(select(Revision).where(Revision.post_id == post_id).order_by(Revision.rev.desc()))]
 
@@ -305,6 +275,8 @@ def add_content_routes(app: FastAPI, core) -> None:
     @app.get("/api/posts/{post_id}/notes", tags=["notes"])
     def notes(post_id: str):
         with core.db.session() as s:
+            if not s.get(Post, post_id):
+                raise HTTPException(404, "Post not found")
             return [note_dict(n) for n in s.scalars(select(PostNote).where(PostNote.post_id == post_id).order_by(PostNote.at))]
 
     @app.delete("/api/posts/{post_id}/notes/{note_id}", tags=["notes"])
@@ -354,7 +326,8 @@ def add_content_routes(app: FastAPI, core) -> None:
     @app.get("/api/media/{mid}/usage", tags=["media"])
     def media_usage_route(mid: str):
         with core.db.session() as s:
-            if not s.get(Media, mid):
+            m = s.get(Media, mid)
+            if not m or m.deleted_at:
                 raise HTTPException(404, "Media not found")
             return media_usage(s, mid)
 
@@ -422,50 +395,7 @@ def add_content_routes(app: FastAPI, core) -> None:
 
     app.state.list_media = list_media
 
-    # ---- contacts
-    @app.get("/api/contacts", tags=["contacts"])
-    def contacts(q: str = "", segment: str = "", tag: str = "", assignee: str | None = None):
-        with core.db.session() as s:
-            rows = contact_rows(s, q)
-        if segment in SEGMENTS:
-            rows = [c for c in rows if SEGMENTS[segment][2](c)]
-        if tag:
-            rows = [c for c in rows if tag in c["tags"]]
-        if assignee is not None:
-            rows = [c for c in rows if c["assignee"] == assignee]
-        return rows
-
-    @app.get("/api/contact-segments", tags=["contacts"])
-    def contact_segments():
-        with core.db.session() as s:
-            rows = contact_rows(s)
-        return [{"id": k, "label": v[0], "rule": v[1], "count": sum(1 for c in rows if v[2](c))} for k, v in SEGMENTS.items()]
-
-    @app.get("/api/contacts/{key}", tags=["contacts"])
-    def contact_get(key: str):
-        with core.db.session() as s:
-            c = s.get(Contact, key)
-            handle = c.handle if c else key
-            row = next((r for r in contact_rows(s) if r["handle"] == handle), None)
-            if not row:
-                raise HTTPException(404, "Contact not found")
-            hist = [{"id": x.id, "text": x.text, "at": posts_svc.iso(x.at), "status": x.status, "channel_id": x.channel_id,
-                     "provider": ch.provider, "media_caption": (x.media_caption or "")[:100], "media_permalink": x.media_permalink, "flagged": x.flagged}
-                    for x, ch in s.execute(select(Comment, Channel).join(Channel, Channel.id == Comment.channel_id)
-                                           .where(Comment.author == handle).order_by(Comment.at.desc()))]
-            return {**row, "history": hist}
-
-    @app.patch("/api/contacts/{key}", tags=["contacts"])
-    def contact_patch(key: str, payload: dict = Body(...)):
-        with core.db.session() as s:
-            c = s.get(Contact, key) or _ensure_contact(s, key)
-            for k in ("notes", "name", "assignee"):
-                if k in payload:
-                    setattr(c, k, str(payload[k] or "")[:4000])
-            if "tags" in payload:
-                c.tags = sorted({str(x).strip()[:40] for x in payload["tags"] or [] if str(x).strip()})
-            s.flush()
-            return {"id": c.id, "handle": c.handle, "name": c.name, "notes": c.notes, "tags": c.tags, "assignee": c.assignee}
+    # ---- contacts: moved to api/community_api.py (scoped to visible channels, v2)
 
     # ---- markdown report with period comparison
     @app.get("/api/reports/report.md", tags=["reports"], response_class=PlainTextResponse)
@@ -508,7 +438,7 @@ def build_report(core, days="30", start=None, end=None, channel_id=None) -> dict
             return None
         return round(100 * (a - b) / b, 1)
     kpis = [{"metric": m, "current": cur[m], "previous": prev[m], "change_pct": delta(cur[m], prev[m])} for m in (*METRICS, "engagement_rate")]
-    brand = core.prefs().get("cta_handle") or "HuhQueue"
+    brand = core.prefs().get("cta_handle") or "HuhbyteAI"
     top = sorted(rows, key=lambda r: (r["insights"] or {}).get("views") or (r["insights"] or {}).get("likes") or 0, reverse=True)[:10]
     md = [f"# {brand} social report", "", f"**Period:** {lo:%d %b %Y} – {hi:%d %b %Y} (compared with the previous {span.days or 1} days)", "",
           "| Metric | This period | Previous | Change |", "|---|---:|---:|---:|"]
@@ -521,7 +451,7 @@ def build_report(core, days="30", start=None, end=None, channel_id=None) -> dict
         i = r["insights"] or {}
         cap = (r["caption"] or "").replace("|", "/").replace("\n", " ")[:70]
         md.append(f"| {(r['published_at'] or '')[:10]} | {r['channel']['provider']} @{r['channel']['username']} | {cap} | {i.get('views') or 0} | {i.get('likes') or 0} |")
-    md += ["", f"_Generated by HuhQueue on {now:%d %b %Y %H:%M} UTC._"]
+    md += ["", f"_Generated by HuhbyteAI on {now:%d %b %Y %H:%M} UTC._"]
     return {"range": [posts_svc.iso(lo), posts_svc.iso(hi)], "previous_range": [posts_svc.iso(lo - span), posts_svc.iso(lo)], "kpis": kpis,
             "top_posts": top, "markdown": "\n".join(md), "brand": brand}
 
@@ -552,12 +482,6 @@ for _a in (
            ("post_id", "text"), "write", "write", ui="Composer › Notes"),
     Action("media.usage", "Where a media item is used", "GET", "/api/media/{id}/usage", {"id": S}, ("id",), ui="Library › asset drawer"),
     Action("media.folders", "Media folders and tags", "GET", "/api/media-folders", ui="Library"),
-    Action("contact.list", "List contacts (people who comment)", "GET", "/api/contacts", {"q": S, "segment": S, "tag": S, "assignee": S},
-           examples=("show my superfans",), ui="Contacts"),
-    Action("contact.get", "Contact profile with comment history", "GET", "/api/contacts/{id}", {"id": S}, ("id",), ui="Contacts › profile"),
-    Action("contact.update", "Edit a contact (notes, tags, assignee)", "PATCH", "/api/contacts/{id}",
-           {"id": S, "notes": S, "tags": SA, "assignee": S, "name": S}, ("id",), "comments", "write", ui="Contacts › profile"),
-    Action("contact.segments", "Contact segments with counts", "GET", "/api/contact-segments", ui="Contacts"),
     Action("report.markdown", "Report as markdown with period comparison", "GET", "/api/reports/report.md",
            {"days": S, "start": S, "end": S, "channel_id": S}, ui="Reports › Markdown"),
     Action("nav.library", "Go to Media library", nav="#/library", mcp=False, ui="⌘K"),

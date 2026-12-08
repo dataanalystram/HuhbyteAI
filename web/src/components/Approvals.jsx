@@ -2,6 +2,7 @@
 import { MessageSquare, Send, ShieldCheck, Trash2, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { del, get, post } from '../api'
+import { isAbort } from '../lib/abortable'
 import { useStore } from '../store'
 import { Button, Dialog, Textarea, useToast } from '../ui'
 
@@ -49,8 +50,14 @@ export function Comments({ postId, initialOpen = false }) {
   const [rows, setRows] = useState(null)
   const [text, setText] = useState('')
   const [people, setPeople] = useState([])
-  const load = () => get(`/api/posts/${postId}/notes`).then(setRows).catch(() => setRows([]))
-  useEffect(() => { if (open) { load(); get('/api/team/directory').then(setPeople).catch(() => {}) } }, [open, postId])
+  const load = (signal) => get(`/api/posts/${postId}/notes`, { signal }).then((r) => { if (!signal?.aborted) setRows(r) }).catch((e) => { if (!isAbort(e)) setRows([]) })
+  useEffect(() => {   // cancelled when the panel closes or shows another post, so a late answer can't overwrite it
+    if (!open) return
+    const ac = new AbortController()
+    load(ac.signal)
+    get('/api/team/directory', { signal: ac.signal }).then((r) => { if (!ac.signal.aborted) setPeople(r) }).catch(() => {})
+    return () => ac.abort()
+  }, [open, postId])
   const at = text.match(/@([\w.-]*)$/)
   const hits = at ? people.filter((p) => p.id !== me?.id && (p.handle || '').toLowerCase().startsWith(at[1].toLowerCase())).slice(0, 5) : []
   const send = async () => {

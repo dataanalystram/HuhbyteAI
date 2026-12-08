@@ -5,8 +5,11 @@ Unsplash's API guidelines, importing a photo calls its `download_location` (coun
 credit ("Photo by NAME on Unsplash") is kept as the media title and offered for the caption."""
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import httpx
 
+from .. import netguard
 from ..models import Media
 from . import media as media_svc
 
@@ -64,18 +67,34 @@ def search(core, q: str, page: int = 1, per_page: int = 24, orientation: str = "
             "total_pages": d.get("total_pages", 0), "page": params["page"]}
 
 
+def _ping_download(core, loc) -> bool:
+    """Required by the API guidelines: tells Unsplash the photo was used. The URL comes from the API's answer, so it is
+    treated like any outside URL: only https://api.unsplash.com (the key is never sent anywhere else), through netguard
+    (pinned public address, no proxy, no redirects, tiny body cap). A failed ping never blocks the import."""
+    if not isinstance(loc, str) or not loc:
+        return False
+    try:
+        u = urlsplit(loc)
+        ok = u.scheme == "https" and (u.hostname or "").lower() == "api.unsplash.com" and u.port in (None, 443)
+    except ValueError:
+        ok = False
+    if not ok:
+        return False
+    try:
+        r = netguard.fetch(loc, headers={"Authorization": f"Client-ID {_key(core)}", "Accept-Version": "v1"},
+                           max_redirects=0, max_bytes=64_000, timeout=10, accept="application/json")
+    except netguard.FetchError:
+        return False
+    return r.status < 400
+
+
 def import_photo(core, photo_id: str, width: int = 2160) -> dict:
     photo_id = (photo_id or "").strip()
     if not photo_id or "/" in photo_id:
         raise UnsplashError("id is required")
     p = _get(core, f"/photos/{photo_id}")
     info = _photo(p)
-    loc = (p.get("links") or {}).get("download_location")
-    if loc:   # required by the API guidelines: tells Unsplash the photo was used
-        try:
-            core.http.get(loc, headers={"Authorization": f"Client-ID {_key(core)}"}, timeout=20)
-        except httpx.HTTPError:
-            pass
+    _ping_download(core, (p.get("links") or {}).get("download_location"))
     raw = (p.get("urls") or {}).get("raw") or (p.get("urls") or {}).get("full")
     if not raw:
         raise UnsplashError("Unsplash returned no image URL")

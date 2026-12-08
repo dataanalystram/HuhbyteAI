@@ -120,6 +120,8 @@ def disconnect(core, channel_id: str) -> None:
 def refresh_profile(core, channel_id: str) -> None:
     with core.db.session() as s:
         ch = s.get(Channel, channel_id)
+        if not ch:
+            raise KeyError("Channel not found")
         prof = core.connector(ch.provider).fetch_profile(core.channel_auth(ch))
         if prof:
             ch.username = prof.username or ch.username

@@ -1,7 +1,7 @@
 # docker compose up -d   ->  http://localhost:8787 (set the password on first visit)
 # Put HUHQ_SECRET_KEY, network app keys etc. in .env next to this file (see .env.example); app keys can also be pasted
 # in Settings › App keys. For a public URL, put a reverse proxy / tunnel in front of 8787 (it answers the OAuth
-# callbacks and media too); HuhQueue picks up that https URL when you sign in on it.
+# callbacks and media too); HuhbyteAI picks up that https URL when you sign in on it.
 services:
   huhqueue:
     build: .

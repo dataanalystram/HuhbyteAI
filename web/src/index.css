@@ -128,6 +128,9 @@ body { @apply bg-background text-ink antialiased; font-feature-settings: "cv11",
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
 .scroll-thin::-webkit-scrollbar-thumb { background: var(--lav-300); border-radius: 8px; }
 .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+/* tab rows scroll sideways on phones without a visible bar */
+.no-scrollbar { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 .bg-grid {
   background-image: radial-gradient(circle at 1px 1px, rgb(169 133 243 / .18) 1px, transparent 0);
   background-size: 22px 22px;

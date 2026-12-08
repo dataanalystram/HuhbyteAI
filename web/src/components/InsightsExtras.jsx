@@ -121,7 +121,7 @@ export function Stories({ channel, toast }) {
   return (
     <div className="space-y-4" data-testid="insights-stories">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm text-muted">Instagram keeps Story metrics for 24 hours only. HuhQueue saves them every 2 hours while a story is live, so you can still compare them later.</p>
+        <p className="text-sm text-muted">Instagram keeps Story metrics for 24 hours only. HuhbyteAI saves them every 2 hours while a story is live, so you can still compare them later.</p>
         <Button className="ml-auto" size="sm" variant="outline" loading={busy} onClick={sync} data-testid="stories-sync"><RefreshCw className="size-4" />Save live stories now</Button>
       </div>
       {d?.note && <p className="rounded-xl bg-lav-50 p-3 text-sm text-ink-2" data-testid="stories-note">{d.note}</p>}

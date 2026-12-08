@@ -38,8 +38,15 @@ def test_01_bio_page_click_counted(page, server):
         T(page, "bio-block-url").first.fill(url)
     T(page, "bio-title").fill("HuhByte AI")
     page.frame_locator("[data-testid=bio-preview]").get_by_text("Read the news").wait_for()
-    page.wait_for_function("""async () => { const r = await fetch('/api/bio'); const p = (await r.json())[0];
-        return p.title === 'HuhByte AI' && p.blocks.filter(b => b.type === 'link' && b.url).length === 3 }""")
+    # wait for the autosave (800 ms debounce). Not page.wait_for_function(async ...): an async predicate returns a
+    # Promise, which is truthy, so it never waited and the public page was read before the title was saved
+    for _ in range(60):
+        saved = api(page, "GET", "/api/bio")[0]
+        if saved["title"] == "HuhByte AI" and len([b for b in saved["blocks"] if b["type"] == "link" and b.get("url")]) == 3:
+            break
+        page.wait_for_timeout(200)
+    else:
+        raise AssertionError(f"autosave never stored the title and 3 links: {saved['title']!r}")
 
     # the public page, as a visitor sees it (no login cookie needed for /bio)
     pub = page.context.new_page()

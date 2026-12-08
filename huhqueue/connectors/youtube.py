@@ -10,8 +10,8 @@
   POST /youtube/v3/comments (reply) / commentThreads (top-level comment)
 
 Quota: 10,000 units/day by default; one upload costs ~1,600 units (about 6 uploads a day).
-Uploads from an UNVERIFIED Google API project are locked to private until the project passes
-Google's audit - same story as TikTok. See SETUP.md.
+Since 2 Nov 2026 Google no longer locks uploads from unverified API projects to private (YouTube Data API
+revision history); the visibility picked in the composer is sent as status.privacyStatus. See SETUP.md.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ import httpx
 
 from .base import (http_errors, ConnectorError, AuthError, BrandRules, ChannelAuth, Connector, Issue, MediaItem, NotConfigured,
                    PermanentError, Profile, PublishContext, PublishOutcome, RetryableError, TokenBundle,
-                   count_hashtags)
+                   count_hashtags, safe_ext_id)
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -217,7 +217,7 @@ class YouTubeConnector(Connector):
             {"key": "yt_category", "label": "Category", "type": "select", "default": "28", "choices": CATEGORIES},
             {"key": "yt_privacy", "label": "Visibility", "type": "select", "default": "public",
              "choices": [["public", "Public"], ["unlisted", "Unlisted"], ["private", "Private"]],
-             "help": "Unverified Google projects can only upload private videos."},
+             "help": "Sent to YouTube as the video's privacy status. Since 2 Nov 2026 unverified Google projects can upload public videos too."},
             {"key": "yt_license", "label": "License", "type": "select", "default": "youtube",
              "choices": [["youtube", "Standard YouTube License"], ["creativeCommon", "Creative Commons - Attribution"]]},
             {"key": "yt_notify_subscribers", "label": "Notify subscribers", "type": "toggle", "default": True},
@@ -273,9 +273,7 @@ class YouTubeConnector(Connector):
             out.append(Issue("warning", "publish_at_private", "YouTube schedules only Private uploads: it is uploaded as Private and goes Public at the chosen time.", "options"))
         v = vids[0] if vids else None
         if v and self.is_short(o) and v.duration and v.duration > 180:
-            out.append(Issue("error", "short_too_long", f"Shorts are max 3 minutes ({int(v.duration)} s). Pick 'Video' - HuhQueue never trims your video.", "options"))
-        if not self.verified and o.get("yt_privacy", "public") != "private":
-            out.append(Issue("warning", "unverified", "Google API project not verified yet: YouTube will lock this upload to Private.", "options"))
+            out.append(Issue("error", "short_too_long", f"Shorts are max 3 minutes ({int(v.duration)} s). Pick 'Video' - HuhbyteAI never trims your video.", "options"))
         if count_hashtags(caption) > rules.hashtag_limit:
             out.append(Issue("warning", "brand_hashtags", f"{count_hashtags(caption)} hashtags - the house style is {rules.hashtag_limit} max.", "caption"))
         return out
@@ -453,3 +451,19 @@ class YouTubeConnector(Connector):
                       json={"snippet": {"videoId": media_external_id,
                                         "topLevelComment": {"snippet": {"textOriginal": text}}}})
         return d.get("id", "")
+
+    # ---- moderation: comments.setModerationStatus (channel owner). YouTube has no API to delete other people's
+    # comments (comments.delete only removes your own), so delete is off and "Spam" rejects the comment.
+    moderation = {"hide": True, "delete": False, "spam": True,
+                  "note": "YouTube lets you hold a comment for review (hide) or reject it (spam). Its API can't delete "
+                          "other people's comments: remove it from your inbox, or delete it in YouTube Studio."}
+
+    def _moderate(self, auth: ChannelAuth, comment_external_id: str, status: str) -> None:
+        self._req("POST", f"{API}/comments/setModerationStatus", auth.access_token,
+                  params={"id": safe_ext_id(comment_external_id), "moderationStatus": status})
+
+    def hide_comment(self, auth: ChannelAuth, comment_external_id: str, hidden: bool = True) -> None:
+        self._moderate(auth, comment_external_id, "heldForReview" if hidden else "published")
+
+    def spam_comment(self, auth: ChannelAuth, comment_external_id: str) -> None:
+        self._moderate(auth, comment_external_id, "rejected")

@@ -1,7 +1,7 @@
-"""The action registry: ONE list of everything a person can do in HuhQueue.
+"""The action registry: ONE list of everything a person can do in HuhbyteAI.
 
 Every entry names the REST route that implements it, its JSON-Schema input, the token scope it needs and its risk.
-From this list HuhQueue generates, at startup and with no codegen files to keep in sync:
+From this list HuhbyteAI generates, at startup and with no codegen files to keep in sync:
 
   * `GET /api/actions` (catalog, filtered for the caller) and `POST /api/actions/{id}:run` (generic runner),
   * OpenAPI extensions (`x-huhq-action`, `x-huhq-risk`, `x-huhq-scope`) on the existing operations,
@@ -118,8 +118,6 @@ ACTIONS: list[Action] = [
     A("me.get", "Who am I (scopes, role)", "GET", "/api/me", ui="Settings › API"),
     # --- home & notifications
     A("home.get", "Home scorecard, up next and recent comments", "GET", "/api/home", ui="Home"),
-    A("notifications.list", "List notifications", "GET", "/api/notifications", {"unread": B}, ui="Header bell"),
-    A("notifications.read_all", "Mark all notifications read", "POST", "/api/notifications/read", scope="write", risk="write", ui="Header bell"),
     # --- posts
     A("post.list", "List posts (queue, drafts, sent, calendar range)", "GET", "/api/posts", POST_FILTERS,
       examples=("show my drafts", "list scheduled posts on instagram"), ui="Publish list / Calendar / Sent"),
@@ -289,11 +287,7 @@ ACTIONS: list[Action] = [
     A("comment.update", "Flag / assign a comment", "PATCH", "/api/comments/{id}", {"id": S, "flagged": B, "assignee": S, "status": S}, ("id",),
       "comments", "write", ui="Community › Flag / Assign"),
     # --- contacts
-    A("contact.list", "List contacts (commenters)", "GET", "/api/contacts", {"q": S, "segment": S, "tag": S, "assignee": S}, ui="Contacts"),
-    A("contact.get", "Contact profile with history", "GET", "/api/contacts/{id}", {"id": S}, ("id",), ui="Contacts › profile"),
-    A("contact.update", "Edit contact (notes, tags, assignee)", "PATCH", "/api/contacts/{id}",
-      {"id": S, "notes": S, "tags": SA, "assignee": S, "name": S}, ("id",), "comments", "write", ui="Contacts › profile"),
-    A("contact.segments", "List contact segments", "GET", "/api/contact-segments", ui="Contacts"),
+    # --- contacts: registered in api/community_api.py
     # --- ideas
     A("idea.list", "List ideas", "GET", "/api/ideas", ui="Ideas"),
     A("idea.create", "Create an idea", "POST", "/api/ideas", {"title": S, "body": S, "column": S, "tags": SA, "media_ids": SA}, ("title",),
@@ -339,6 +333,8 @@ ACTIONS: list[Action] = [
     A("token.create", "Create an API token", "POST", "/api/tokens", scope="admin", risk="secret", ui="Settings › API"),
     A("token.update", "Edit an API token", "PATCH", "/api/tokens/{id}", {"id": S}, ("id",), "admin", "secret", ui="Settings › API"),
     A("token.delete", "Revoke an API token", "DELETE", "/api/tokens/{id}", {"id": S}, ("id",), "admin", "secret", ui="Settings › API"),
+    A("token.bulk_revoke", "Revoke several API tokens", "POST", "/api/tokens/bulk-revoke", {"ids": SA}, ("ids",), "admin", "secret",
+      ui="Settings › API › select › Revoke"),
     A("audit.list", "Audit log", "GET", "/api/audit", {"limit": I}, scope="admin", ui="Settings › Audit"),
     A("tunnel.status", "Public tunnel status", "GET", "/api/tunnel", ui="Settings › Public URL"),
     A("tunnel.start", "Start the public tunnel", "POST", "/api/tunnel/start", {"kind": S, "domain": S}, (), "admin", "write", mcp=False, ui="Settings › Public URL"),
@@ -370,8 +366,15 @@ def register(a: Action) -> Action:
     if a.risk not in RISKS:
         raise ValueError(f"bad risk {a.risk}")
     BY_ID[a.id] = a
-    if a not in ACTIONS:
+    # One entry per id: a feature module that registers an id again replaces the core entry (audit 2026-12: eight ids
+    # were listed twice, so tools/list, /llms.txt and the catalog carried duplicate MCP tools).
+    same = [i for i, x in enumerate(ACTIONS) if x.id == a.id]
+    if not same:
         ACTIONS.append(a)
+    else:
+        ACTIONS[same[0]] = a
+        for i in reversed(same[1:]):
+            del ACTIONS[i]
     return a
 
 
@@ -395,7 +398,15 @@ def rest_actions() -> list[Action]:
 
 
 def mcp_tool_names() -> list[str]:
-    return list(LEGACY_TOOLS) + [a.tool for a in ACTIONS if a.method and a.mcp and a.agent_visible()]
+    """Exactly the tool names `tools/list` can offer: the classic names, then every agent-visible registry action that
+    has no classic name (mcp_server.py hides `channel_list` & co. behind `list_channels`, so they are never listed)."""
+    aliased = set(LEGACY_TOOLS.values())
+    return list(LEGACY_TOOLS) + [a.tool for a in ACTIONS if a.method and a.mcp and a.agent_visible() and a.id not in aliased]
+
+
+def mcp_tool_aliases() -> dict[str, str]:
+    """Registry tool name -> the classic name tools/list offers instead (e.g. channel_list -> list_channels)."""
+    return {BY_ID[aid].tool: name for name, aid in LEGACY_TOOLS.items() if aid in BY_ID}
 
 
 def catalog(scopes: list[str] | None = None, palette: bool = False, agent: bool = False) -> list[dict]:

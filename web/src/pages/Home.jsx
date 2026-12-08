@@ -139,7 +139,7 @@ export default function Home() {
                   </motion.li>
                 ))}
               </ul>
-            ) : <Empty icon={Send} title="Nothing queued yet" action={<Button data-testid="home-create-your-first-post" variant="primary" onClick={() => go('/home', { compose: 'new' })}>Create your first post</Button>}>Write once, pick Instagram, TikTok, YouTube and X, and HuhQueue drops it into each channel’s next posting slot.</Empty>}
+            ) : <Empty icon={Send} title="Nothing queued yet" action={<Button data-testid="home-create-your-first-post" variant="primary" onClick={() => go('/home', { compose: 'new' })}>Create your first post</Button>}>Write once, pick Instagram, TikTok, YouTube and X, and HuhbyteAI drops it into each channel’s next posting slot.</Empty>}
         </Card>
         <div className="space-y-6">
           <Card className="p-6" data-testid="home-comments">

@@ -14,6 +14,15 @@ from huhqueue.core import Core
 PASSWORD = "correct-horse-1"
 
 
+@pytest.fixture(autouse=True)
+def _netguard_dns(monkeypatch):
+    """netguard resolves hosts before fetching; tests never use real DNS. Names resolve to a public address so
+    respx-mocked fetches go through; tests of the guard itself set their own resolver."""
+    from huhqueue import netguard
+    monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: ["93.184.215.14"])
+    monkeypatch.delenv("HUHQ_ALLOW_PRIVATE_FETCH", raising=False)
+
+
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
     for k in list(os.environ):

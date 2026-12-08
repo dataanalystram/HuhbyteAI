@@ -166,7 +166,7 @@ def audience(core, lo: datetime, hi: datetime, channel_id: str | None = None) ->
             "change_pct": round(100 * (nc - npv) / abs(npv), 1) if nc is not None and npv else None,
             "followers": sum(c["end"] or 0 for c in out_ch),
             "note": None if any(c["snapshots"] for c in out_ch) else
-            "Follower history starts the day HuhQueue first records it (once a day); the chart fills in from there."}
+            "Follower history starts the day HuhbyteAI first records it (once a day); the chart fills in from there."}
 
 
 # --------------------------------------------------------------------------------------------- per-post analytics
@@ -335,7 +335,7 @@ def to_csv(data: dict, sections: list[str] | None = None) -> str:
     want = set(sections or SECTIONS)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow([f"{data.get('brand', 'HuhQueue')} social report", data["range"][0][:10], data["range"][1][:10]])
+    w.writerow([f"{data.get('brand', 'HuhbyteAI')} social report", data["range"][0][:10], data["range"][1][:10]])
     w.writerow([])
     if "overview" in want:
         w.writerow(["metric", "this_period", "previous_period", "change_pct"])

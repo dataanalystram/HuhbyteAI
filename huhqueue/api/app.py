@@ -16,10 +16,11 @@ from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, R
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from .. import __version__
 from .. import actions as reg
-from ..connectors import PLANNED, ConnectorError, NotConfigured
+from ..connectors import AuthError, PLANNED, ConnectorError, NotConfigured
 from ..core import Core, utcnow
 from ..models import KV, ApiToken, AuditLog, Channel, Comment, Event, Idea, Media, Post, PostTarget, PublishAttempt
 from .. import safety
@@ -37,6 +38,8 @@ from .actions_api import add_action_routes, add_assistant_routes
 from .ai_tools_api import add_ai_tools_routes
 from .agents import add_agent_routes
 from .bulk_api import add_bulk_routes
+from .library_bulk import add_library_bulk_routes
+from .notifications_api import add_notification_routes
 from .safety_api import add_safety_routes
 from .audience_api import add_audience_routes
 from .webhooks_api import add_webhook_routes
@@ -45,12 +48,16 @@ from .growth import add_growth_routes, add_public_growth_routes
 from .waitlist_api import add_public_waitlist_routes, add_waitlist_routes, privacy_html
 from .channel_pages import add_channel_page_routes
 from .threads_api import add_thread_routes
+from .composer_api import add_composer_routes
+from .community_api import add_community_routes
+from . import inputs
+from .docs_api import add_docs_routes
 from .pro_content import add_content_routes, snapshot
 from .reports_api import add_report_routes
 from .teams_api import add_team_routes
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-UNAUDITED_UI = ("/api/notifications/read", "/api/validate", "/api/suggest-format", "/api/worker/tick", "/api/actions/", "/api/assistant/")
+UNAUDITED_UI = ("/api/notifications/read", "/api/validate", "/api/suggest-format", "/api/compose/preflight", "/api/compose/unfurl", "/api/worker/tick", "/api/actions/", "/api/assistant/")
 PUBLIC_API = {"/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/setup"}
 PUBLIC_PREFIXES = ("/api/invites/",)   # invite links: look up + accept (the token in the path is the credential)
 LIBRARY_KINDS = {"hashtag_groups", "templates", "saved_replies", "tags"}
@@ -77,6 +84,22 @@ def _err(status: int, message: str, **extra) -> JSONResponse:
     return JSONResponse({"detail": {"message": message, **extra}}, status_code=status)
 
 
+def integrity_status(e) -> tuple[int, str, dict]:
+    """A constraint the database enforced (docs/DATABASE.md): bad value 400, unknown referenced id 404, duplicate 409.
+    The SQL and the values never reach the client; a CHECK names only the column."""
+    msg = str(getattr(e, "orig", e))
+    if "FOREIGN KEY" in msg:
+        return 404, "Not found", {"code": "not_found"}
+    if "UNIQUE" in msg:
+        return 409, "That already exists", {"code": "duplicate"}
+    if "CHECK" in msg or "NOT NULL" in msg:
+        from ..models import check_column
+        m = re.search(r"CHECK constraint failed: (ck_[a-z_]+)", msg)
+        field = check_column(m.group(1)) if m else None
+        return 400, "Invalid value" + (f" for '{field}'" if field else ""), {"code": "invalid", **({"field": field} if field else {})}
+    return 409, "Conflict", {"code": "conflict"}
+
+
 def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     core = core or Core()
     install_log_redaction()
@@ -84,7 +107,7 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     worker = Worker(core)
     tunnel = TunnelManager(core)
     core.tunnel = tunnel
-    app = FastAPI(title="HuhQueue", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app = FastAPI(title="HuhbyteAI", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.state.core, app.state.auth, app.state.worker, app.state.tunnel = core, auth, worker, tunnel
     limiter = RateLimiter()
 
@@ -197,11 +220,13 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
             elif risk == "public" and info.max_public_per_day and used["public"] >= info.max_public_per_day:
                 resp = _err(429, f"Daily cap: token '{info.name}' may make {info.max_public_per_day} public actions a day "
                                  f"(used {used['public']}).", code="daily_public_cap")
-        if resp is None and tool and risk == "public" and not info.auto_confirm \
-                and not (info.require_approval and (action_id or "").startswith("post.")):
+        # MCP tool calls: public AND destructive actions stop at a preview + confirm_token for a human
+        # (audit 2026-12: deletes and disconnects used to run straight away over MCP).
+        if resp is None and tool and risk in ("public", "destructive") and not info.auto_confirm \
+                and not (risk == "public" and info.require_approval and (action_id or "").startswith("post.")):   # held for approval instead
             sig = safety.ConfirmStore.signature(info.id or info.name, method, path, raw)
             if not confirms.take(request.headers.get(safety.CONFIRM_HEADER, ""), sig):
-                prev = safety.preview_for(method, path, body, action_id)
+                prev = safety.preview_for(method, path, body, action_id, risk)
                 resp = JSONResponse(safety.needs_confirmation_body(prev, confirms.issue(sig, prev)), status_code=428)
                 audit_extra["result"] = "needs_confirmation"
         if resp is None:
@@ -283,6 +308,11 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
         resp.headers.setdefault("X-Frame-Options", "DENY")
         return resp
 
+    @app.exception_handler(IntegrityError)
+    async def _integrity_error(_, e: IntegrityError):
+        status, message, extra = integrity_status(e)
+        return _err(status, message, **extra)
+
     @app.exception_handler(posts_svc.PostError)
     async def _post_error(_, e: posts_svc.PostError):
         return JSONResponse({"detail": e.detail()}, status_code=e.status)
@@ -293,11 +323,23 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
 
     @app.exception_handler(ConnectorError)
     async def _conn_error(_, e: ConnectorError):
+        if isinstance(e, AuthError):   # revoked / expired network login: say what fixes it instead of a bare 502
+            return _err(409, f"The network no longer accepts this channel's login ({e.message}). Reconnect this channel: "
+                             "open Channels and click Reconnect.", code="reconnect_channel", network_code=e.code,
+                        reconnect="#/channels")
         return _err(400 if isinstance(e, NotConfigured) else 502, e.message, code=e.code)
 
     @app.exception_handler(media_svc.MediaError)
     async def _media_error(_, e: media_svc.MediaError):
         return _err(400, str(e))
+
+    # Safety net (audit 2026-12): a wrong-typed JSON field that slips past a route's own checks (an int where text was
+    # expected, a string where an object was) answers 400, never 500. The route still gets fixed; this keeps clients sane.
+    @app.exception_handler(TypeError)
+    @app.exception_handler(AttributeError)
+    async def _bad_input(request: Request, e: Exception):
+        logging.getLogger("huhqueue.api").warning("bad input on %s %s: %s", request.method, request.url.path, e.__class__.__name__)
+        return _err(400, "A field in the request has the wrong type - check the schema at /api/docs", code="bad_input")
 
     def _set_session(resp: Response, user_id: str | None = None, request: Request | None = None) -> Response:
         tok, csrf = auth.new_session(user_id, ip=(request.client.host if request and request.client else ""),
@@ -365,13 +407,19 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
         who = getattr(request.state, "user", None)
         if not who or request.state.via != "session":
             return _err(403, "Passwords are changed by the person, in the web UI")
-        new = payload.get("new", "")
+        new, current = payload.get("new", ""), payload.get("current", "")
+        if not isinstance(new, str) or not isinstance(current, str):
+            return _err(400, "'current' and 'new' must be text")
+        if len(new) < MIN_PASSWORD:
+            return _err(400, f"New password must be at least {MIN_PASSWORD} characters")
+        if len(new) > teams.MAX_PASSWORD or len(current) > teams.MAX_PASSWORD:
+            return _err(400, f"Passwords are at most {teams.MAX_PASSWORD} characters")
         with core.db.session() as s:
             u = s.get(teams.User, who.id)
-            if not verify_password(payload.get("current", ""), u.password_hash or ""):
+            if not verify_password(current, u.password_hash or ""):
                 return _err(401, "Current password is wrong")
-            if len(new or "") < MIN_PASSWORD:
-                return _err(400, f"Password must be at least {MIN_PASSWORD} characters")
+            if new == current:
+                return _err(400, "Pick a new password that differs from the current one")
             u.password_hash = new_hash = hash_password(new)
             boot = teams.owner(s)
             is_boot = bool(boot and boot.id == u.id)
@@ -407,11 +455,14 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
         who = getattr(request.state, "user", None)
         # a teammate's token is capped by their role; the bootstrap owner's stay unbound, exactly as before teams
         uid = who.id if who and who.email != teams.OWNER_EMAIL else None
+        bad = _token_fields(payload, creating=True)
+        if bad:
+            return _err(400, bad)
         try:
-            row, raw = auth.mint_token(payload.get("name", "agent"), payload.get("scopes"), payload.get("tools"),
-                                       bool(payload.get("require_approval", True)), int(payload.get("rate_per_min", 60)), user_id=uid,
+            row, raw = auth.mint_token(payload.get("name", "agent").strip(), payload.get("scopes"), payload.get("tools"),
+                                       payload.get("require_approval", True), payload.get("rate_per_min", 60), user_id=uid,
                                        limits=payload)
-        except ValueError as e:
+        except (TypeError, ValueError) as e:
             return _err(400, f"Bad token setting: {e}")
         _audit("ui", None, "", "POST", "/api/tokens", 200, f"minted token {row.name} scopes={row.scopes}")
         return {"id": row.id, "name": row.name, "token": raw, "scopes": row.scopes, "tools": row.tools,
@@ -420,14 +471,40 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
                 "auto_confirm": bool(row.auto_confirm), "expires_at": posts_svc.iso(row.expires_at),
                 "note": "Copy it now - it is shown only once."}
 
+    def _token_fields(payload: dict, creating: bool = False) -> str:
+        """Type checks for a token create / edit; returns an error message or ''."""
+        if "name" in payload or creating:
+            name = payload.get("name", "agent")
+            if not isinstance(name, str) or not name.strip() or len(name) > 80:
+                return "'name' must be text, 1-80 characters"
+        if "scopes" in payload:
+            sc = payload["scopes"]
+            if not isinstance(sc, list) or not sc or any(not isinstance(x, str) or x not in SCOPES for x in sc):
+                return "'scopes' must be a non-empty list of: " + ", ".join(SCOPES)
+        if "tools" in payload and payload["tools"] is not None and (
+                not isinstance(payload["tools"], list) or any(not isinstance(x, str) for x in payload["tools"])):
+            return "'tools' must be a list of MCP tool names"
+        if "require_approval" in payload and not isinstance(payload["require_approval"], bool):
+            return "'require_approval' must be true or false"
+        if "rate_per_min" in payload:
+            r = payload["rate_per_min"]
+            if isinstance(r, bool) or not isinstance(r, int) or not 1 <= r <= 10000:
+                return "'rate_per_min' must be a whole number from 1 to 10000"
+        return ""
+
     @app.patch("/api/tokens/{tid}")
     def tokens_patch(tid: str, payload: dict = Body(...)):
+        bad = _token_fields(payload)
+        if bad:
+            return _err(400, bad)
         with core.db.session() as s:
             row = s.get(ApiToken, tid)
             if not row:
                 return _err(404, "Token not found")
+            if "name" in payload:
+                row.name = payload["name"].strip()
             if "scopes" in payload:
-                row.scopes = [x for x in payload["scopes"] if x in SCOPES]
+                row.scopes = list(dict.fromkeys(payload["scopes"]))
             if "tools" in payload:
                 try:
                     row.tools = clean_tools(payload["tools"])
@@ -436,10 +513,10 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
             if "require_approval" in payload:
                 row.require_approval = bool(payload["require_approval"])
             if "rate_per_min" in payload:
-                row.rate_per_min = max(1, int(payload["rate_per_min"]))
+                row.rate_per_min = payload["rate_per_min"]
             try:
                 apply_limits(row, payload)
-            except ValueError as e:
+            except (TypeError, ValueError) as e:
                 return _err(400, f"Bad token limit: {e}")
             return {"ok": True}
 
@@ -447,9 +524,29 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     def tokens_delete(tid: str):
         with core.db.session() as s:
             row = s.get(ApiToken, tid)
-            if row:
-                s.delete(row)
+            if not row:
+                return _err(404, "Token not found")
+            name = row.name
+            s.delete(row)
+        _audit("ui", None, "", "DELETE", "/api/tokens/{id}", 200, f"revoked token {name}")
         return {"ok": True}
+
+    @app.post("/api/tokens/bulk-revoke")
+    def tokens_bulk_revoke(payload: dict = Body(...)):
+        """Revoke many tokens at once. Any unknown id answers 404 and nothing is revoked."""
+        try:
+            ids = teams.ids_arg(payload.get("ids"))
+        except teams.TeamError as e:
+            return _err(e.status, str(e))
+        with core.db.session() as s:
+            rows = list(s.scalars(select(ApiToken).where(ApiToken.id.in_(ids))))
+            if len(rows) != len(ids):
+                return _err(404, "Token not found")
+            names = [r.name for r in rows]
+            for r in rows:
+                s.delete(r)
+        _audit("ui", None, "", "POST", "/api/tokens/bulk-revoke", 200, f"revoked {len(names)} token(s)")
+        return {"ok": True, "count": len(names)}
 
     # ------------------------------------------------------------------ providers & channels
     @app.get("/api/providers")
@@ -507,7 +604,7 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
 
     @app.post("/api/oauth/complete")
     def oauth_paste(payload: dict = Body(...)):
-        return channel_get(oauth.complete_from_url(core, payload.get("url", "")))
+        return channel_get(oauth.complete_from_url(core, inputs.text(payload, "url")))
 
     @app.patch("/api/channels/{cid}")
     def channel_update(cid: str, payload: dict = Body(...)):
@@ -532,7 +629,10 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
 
     @app.post("/api/channels/{cid}/refresh-profile")
     def channel_refresh_profile(cid: str):
-        oauth.refresh_profile(core, cid)
+        try:
+            oauth.refresh_profile(core, cid)
+        except KeyError:
+            return _err(404, "Channel not found")
         return channel_get(cid)
 
     @app.post("/api/channels/{cid}/refresh-token")
@@ -548,7 +648,10 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
 
     @app.delete("/api/channels/{cid}")
     def channel_delete(cid: str):
-        oauth.disconnect(core, cid)
+        try:
+            oauth.disconnect(core, cid)
+        except KeyError:
+            return _err(404, "Channel not found")
         return {"ok": True}
 
     @app.get("/api/channels/{cid}/account-info")
@@ -559,7 +662,7 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
 
     @app.get("/api/channels/{cid}/history")
     def channel_history(cid: str, limit: int = 24, after: str = ""):
-        """Past posts on the network itself (also ones made outside HuhQueue) - the Sent/History grid."""
+        """Past posts on the network itself (also ones made outside HuhbyteAI) - the Sent/History grid."""
         with core.db.session() as s:
             ch = get_channel(s, cid)
             auth_ = core.channel_auth(ch)
@@ -605,8 +708,10 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
         with core.db.session() as s:
             ch = get_channel(s, cid)
             try:
+                if not isinstance(payload.get("slots", []), list) or len(payload.get("slots", [])) > 500:
+                    raise ValueError("'slots' must be a list of {weekday, time} (at most 500)")
                 scheduling.set_slots(s, ch, payload.get("slots", []))
-            except (ValueError, KeyError) as e:
+            except (ValueError, KeyError, TypeError, AttributeError) as e:
                 return _err(400, str(e))
             s.flush()
             scheduling.reflow(s, ch, utcnow())
@@ -684,7 +789,7 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     def media_patch(mid: str, payload: dict = Body(...)):
         with core.db.session() as s:
             m = s.get(Media, mid)
-            if not m:
+            if not m or m.deleted_at:
                 return _err(404, "Media not found")
             if "alt_text" in payload:
                 m.alt_text = payload["alt_text"][:1000]
@@ -702,19 +807,22 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
         from .pro_content import media_usage
         with core.db.session() as s:
             m = s.get(Media, mid)
-            if m:
-                use = media_usage(s, mid)
-                if use["uses"] and not force:
-                    return _err(409, f"This file is used in {use['uses']} post(s) or idea(s) - delete with force=true", usage=use)
-                media_svc.delete(core, m)
-                s.delete(m)
+            if not m:
+                return _err(404, "Media not found")
+            if m.deleted_at:   # already in the trash (library bulk delete); nothing more to do
+                return {"ok": True}
+            use = media_usage(s, mid)
+            if use["uses"] and not force:
+                return _err(409, f"This file is used in {use['uses']} post(s) or idea(s) - delete with force=true", usage=use)
+            media_svc.delete(core, m)
+            s.delete(m)
         return {"ok": True}
 
     @app.get("/files/{mid}")
     def file_get(mid: str):
         with core.db.session() as s:
             m = s.get(Media, mid)
-            if not m:
+            if not m or m.deleted_at:
                 raise HTTPException(404)
             return FileResponse(core.settings.media_dir / m.stored_name, media_type=m.mime, filename=m.filename)
 
@@ -816,7 +924,9 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     @app.put("/api/views")
     def views_put(payload: dict = Body(...)):
         items = []
-        for v in (payload.get("items") or [])[:50]:
+        for v in inputs.items(payload, "items", 500)[:50]:
+            if not isinstance(v, dict) or not isinstance(v.get("filters") or {}, dict):
+                return _err(400, "Each saved view must be an object like {name, page, filters}")
             name = str(v.get("name") or "").strip()[:60]
             if name:
                 items.append({"id": v.get("id") or secrets.token_hex(4), "name": name, "page": str(v.get("page") or "calendar")[:20],
@@ -879,7 +989,8 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
                 if note:
                     record(core, s, f"Approved by {name}: {note}", target_id=tid, channel_id=t.channel_id, kind="approval")
                 teams.notify_user(s, (t.approval or {}).get("requested_by_user_id"),
-                                  f"{name} approved your post" + (f": {note}" if note else ""), t.id, t.channel_id, level="success")
+                                  f"{name} approved your post" + (f": {note}" if note else ""), t.id, t.channel_id, level="success",
+                                  sub="approved")
         _audit(name, None, "", "POST", f"/api/targets/{tid}/approve", 200, "approved" + (f": {note}" if note else ""))
         return target_get(tid)
 
@@ -902,7 +1013,8 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
                 if note:
                     record(core, s, f"Changes requested: {note}", target_id=tid, channel_id=t.channel_id, notify=True, kind="approval")
                 teams.notify_user(s, (t.approval or {}).get("requested_by_user_id"),
-                                  f"{name} asked for changes" + (f": {note}" if note else ""), t.id, t.channel_id, level="warning")
+                                  f"{name} asked for changes" + (f": {note}" if note else ""), t.id, t.channel_id, level="warning",
+                                  sub="rejected")
         out = target_get(tid)
         _audit(name, None, "", "POST", f"/api/targets/{tid}/reject", 200, "rejected" + (f": {note}" if note else ""))
         return out
@@ -949,6 +1061,7 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     @app.get("/api/targets/{tid}/events")
     def target_events(tid: str):
         with core.db.session() as s:
+            _target(s, tid)   # 404 for a missing target, like /attempts
             return [{"at": posts_svc.iso(e.at), "level": e.level, "message": e.message}
                     for e in s.scalars(select(Event).where(Event.target_id == tid).order_by(Event.id))]
 
@@ -1016,13 +1129,21 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     def idea_delete(iid: str):
         with core.db.session() as s:
             i = s.get(Idea, iid)
-            if i:
-                s.delete(i)
+            if not i:
+                return _err(404, "Idea not found")
+            s.delete(i)
         return {"ok": True}
 
     @app.put("/api/idea-columns")
     def idea_columns(payload: dict = Body(...)):
-        cols = [{"id": c.get("id") or c["label"].lower().replace(" ", "_"), "label": c["label"][:40]} for c in payload["columns"]]
+        cols = []
+        for c in inputs.items(payload, "columns", 50):
+            label = c.get("label") if isinstance(c, dict) else None
+            if not isinstance(label, str) or not label.strip() or not isinstance(c.get("id") or "", str):
+                return _err(400, "Each column needs a text 'label'")
+            cols.append({"id": c.get("id") or label.lower().replace(" ", "_"), "label": label[:40]})
+        if not cols:
+            return _err(400, "'columns' needs at least one column")
         return core.update_prefs({"idea_columns": cols})["idea_columns"]
 
     # ------------------------------------------------------------------ community
@@ -1078,7 +1199,7 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     @app.post("/api/comments/{cid}/reply")
     def comment_reply(cid: str, payload: dict = Body(...)):
         try:
-            return community.reply(core, cid, payload.get("text", ""))
+            return community.reply(core, cid, inputs.text(payload, "text"))
         except ValueError as e:
             return _err(400, str(e))
         except KeyError as e:
@@ -1210,43 +1331,6 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
                 "unanswered_comments": unanswered, "channels": chans, "attention": failed,
                 "public_base_url": core.public_base_url(), "worker_last_tick": posts_svc.iso(worker.last_tick)}
 
-    def _seen_key(who) -> str:
-        return f"notif_seen:{who.id}"
-
-    @app.get("/api/notifications")
-    def notifications(request: Request, unread: bool = False):
-        """The bell: broadcast events (user_id NULL) plus the ones addressed to you. Read state is per teammate."""
-        who = getattr(request.state, "user", None)
-        with core.db.session() as s:
-            vis = {c for (c,) in s.execute(select(Channel.id)) if who.channel_role(c) != "none"} if who and who.restricted() else None
-            q = select(Event).where(Event.notify.is_(True), or_(Event.user_id.is_(None), Event.user_id == (who.id if who else "")))
-            row = s.get(KV, _seen_key(who)) if who else None
-            seen = int((row.value or {}).get("id", 0)) if row else 0
-            out = []
-            for e in s.scalars(q.order_by(Event.id.desc()).limit(200)):
-                if vis is not None and e.channel_id and e.channel_id not in vis:
-                    continue   # a channel this teammate can't see
-                read = bool(e.read) if (e.user_id or not who) else e.id <= seen
-                if unread and read:
-                    continue
-                out.append({"id": e.id, "at": posts_svc.iso(e.at), "level": e.level, "kind": e.kind, "message": e.message,
-                            "target_id": e.target_id, "channel_id": e.channel_id, "read": read, "personal": bool(e.user_id)})
-                if len(out) >= 50:
-                    break
-            return out
-
-    @app.post("/api/notifications/read")
-    def notifications_read(request: Request):
-        who = getattr(request.state, "user", None)
-        with core.db.session() as s:
-            mine = Event.user_id == who.id if who else Event.user_id.is_(None)
-            for e in s.scalars(select(Event).where(Event.notify.is_(True), Event.read.is_(False), mine)):
-                e.read = True
-            if who:
-                top = s.scalar(select(func.max(Event.id)).where(Event.notify.is_(True))) or 0
-                s.merge(KV(key=_seen_key(who), value={"id": int(top)}))
-        return {"ok": True}
-
     @app.get("/api/settings")
     def settings_get():
         p = core.prefs()
@@ -1262,12 +1346,42 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
                 "youtube_verified": cfg.youtube_verified, "data_dir": str(cfg.data_dir),
                 "configured": {k: c.is_configured() for k, c in core.connectors.items()}}
 
+    PREF_ENUMS = {"default_when": ("queue", "prioritize", "now", "custom"), "cta_default": ("off", "card", "comment", "both"),
+                  "theme": ("light", "dark", "system")}
+    PREF_INTS = {"hashtag_limit": (0, 30), "default_daily_limit": (0, 50)}
+    PREF_TEXT = {"timezone": 64, "notify_webhook_url": 2000, "public_base_url": 500, "cta_handle": 60, "cta_text": 500,
+                 "cta_card_text": 200, "notify_email_to": 254, "recap_time": 5}
+
+    def _prefs_errors(changes: dict) -> str:
+        """Every preference has a type and a range; a bad one answers 400 with a message the UI can show."""
+        for k, opts in PREF_ENUMS.items():
+            if k in changes and changes[k] not in opts:
+                return f"{k} must be one of: {', '.join(opts)}"
+        for k, (lo, hi) in PREF_INTS.items():
+            if k in changes:
+                v = changes[k]
+                if isinstance(v, bool) or not isinstance(v, int):
+                    return f"{k} must be a whole number from {lo} to {hi}"
+                changes[k] = max(lo, min(hi, v))   # out of range is clamped (agents relied on it), never stored as-is
+        for k, n in PREF_TEXT.items():
+            if k in changes and changes[k] is not None:
+                if not isinstance(changes[k], str):
+                    return f"{k} must be text"
+                if len(changes[k]) > n:
+                    return f"{k} is too long (at most {n} characters)"
+        if "notify_paused" in changes and not isinstance(changes["notify_paused"], bool):
+            return "notify_paused must be true or false"
+        return ""
+
     @app.put("/api/settings")
     def settings_put(payload: dict = Body(...)):
         allowed = {"timezone", "hashtag_limit", "default_when", "default_daily_limit", "notify_webhook_url",
                    "public_base_url", "cta_handle", "cta_text", "cta_card_text", "cta_default", "theme", "notify_events", "notify_paused",
                    "notify_email", "notify_email_to", "recap_time"}
         changes = {k: v for k, v in payload.items() if k in allowed}
+        bad = _prefs_errors(changes)
+        if bad:
+            return _err(400, bad)
         if "timezone" in changes:
             from zoneinfo import ZoneInfo
             try:
@@ -1297,8 +1411,15 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
             return _err(400, "recap_time must be HH:MM")
         if "public_base_url" in changes and changes["public_base_url"] and not str(changes["public_base_url"]).startswith("https://"):
             return _err(400, "Public URL must start with https://")
-        if "hashtag_limit" in changes:
-            changes["hashtag_limit"] = max(0, min(30, int(changes["hashtag_limit"])))
+        for k in ("notify_webhook_url", "public_base_url", "cta_handle", "cta_text", "cta_card_text"):
+            if k in changes:
+                changes[k] = (changes[k] or "").strip()
+        if changes.get("notify_webhook_url"):
+            from ..services.webhooks import WebhookError, check_url
+            try:
+                changes["notify_webhook_url"] = check_url(changes["notify_webhook_url"])
+            except WebhookError as e:
+                return _err(400, f"Notification webhook: {e}")
         core.update_prefs(changes)
         return settings_get()
 
@@ -1314,7 +1435,20 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
     def library_put(kind: str, payload: dict = Body(...)):
         if kind not in LIBRARY_KINDS:
             return _err(404, "Unknown library")
-        items = [{**i, "id": i.get("id") or secrets.token_hex(4)} for i in payload.get("items", [])]
+        raw = payload.get("items", [])
+        if not isinstance(raw, list) or len(raw) > teams.MAX_BULK:
+            return _err(400, f"'items' must be a list of at most {teams.MAX_BULK} entries")
+        for i in raw:
+            if not isinstance(i, dict) or any(k in i and not isinstance(i[k], str) for k in ("id", "name", "text", "color")):
+                return _err(400, "Each item is {name, text} (or {name, color} for tags), all text")
+            if len(i.get("name") or "") > 80 or len(i.get("text") or "") > 5000:
+                return _err(400, "Item names are at most 80 characters and texts at most 5000")
+            if not (i.get("name") or "").strip():
+                return _err(400, "Every item needs a name")
+            if kind == "tags" and i.get("color") and not re.fullmatch(r"#[0-9a-fA-F]{6}", i["color"]):
+                return _err(400, "Tag colours are hex, like #C9ACFA")
+        items = [{**{k: v for k, v in i.items() if k in ("id", "name", "text", "color")}, "name": i["name"].strip(),
+                  "id": i.get("id") or secrets.token_hex(4)} for i in raw]
         with core.db.session() as s:
             row = s.get(KV, f"lib:{kind}")
             if not row:
@@ -1323,13 +1457,17 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
             row.value = {"items": items}
         return items
 
+    add_community_routes(app, core)   # before content routes: /api/contacts/export.csv must win over /api/contacts/{key}
     add_content_routes(app, core)
     add_report_routes(app, core)
     add_team_routes(app, core, auth, _set_session)
     add_channel_page_routes(app, core)
+    add_library_bulk_routes(app, core)
+    add_notification_routes(app, core)
     add_bulk_routes(app, core, approval_actor, post_list, lambda request: getattr(request.state, "via", None) != "token")
     add_ai_tools_routes(app, core)
     add_thread_routes(app, core)
+    add_composer_routes(app, core, approval_actor)
     add_audience_routes(app, core)
     add_webhook_routes(app, core)
 
@@ -1364,7 +1502,7 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
 <style>body{{font-family:system-ui;background:#fafafa;display:grid;place-items:center;height:100vh;margin:0}}
 .card{{background:#fff;border:1px solid #ddd;border-radius:12px;padding:32px;width:340px;text-align:center}}
 a.btn{{display:block;background:#4f46e5;color:#fff;padding:12px;border-radius:8px;text-decoration:none;margin-top:16px}}</style>
-</head><body><div class="card"><h2>Demo network</h2><p><b>HuhQueue</b> wants to publish posts and read insights.</p>
+</head><body><div class="card"><h2>Demo network</h2><p><b>HuhbyteAI</b> wants to publish posts and read insights.</p>
 <a class="btn" data-testid="consent-continue" href="{escape(target)}">Continue as demo_huhbyte</a>
 <p style="font-size:12px;color:#777">This page stands in for Instagram's / TikTok's own consent screen.</p></div></body></html>"""
 
@@ -1380,6 +1518,7 @@ a.btn{{display:block;background:#4f46e5;color:#fff;padding:12px;border-radius:8p
     # Hosted installs (one public https origin): the UI app also answers the edge routes, so
     # <public-url>/oauth/<network>/callback and <public-url>/m/... work on the same URL as the UI.
     add_edge_routes(app, core, ui="")
+    add_docs_routes(app)
     add_agent_routes(app)
     add_assistant_routes(app, core)
     add_growth_routes(app, core)
@@ -1393,7 +1532,7 @@ a.btn{{display:block;background:#4f46e5;color:#fff;padding:12px;border-radius:8p
 
 def create_edge_app(core: Core) -> FastAPI:
     """Public app: ONLY media files (by unguessable token) and OAuth callbacks. Tunnel this port, nothing else."""
-    edge = FastAPI(title="HuhQueue edge", docs_url=None, redoc_url=None, openapi_url=None)
+    edge = FastAPI(title="HuhbyteAI edge", docs_url=None, redoc_url=None, openapi_url=None)
     add_edge_routes(edge, core, ui=core.settings.ui_base_url or core.settings.local_base_url)
     return edge
 
@@ -1410,7 +1549,7 @@ def add_edge_routes(edge: FastAPI, core: Core, ui: str) -> None:
     def media_file(token: str, name: str):
         with core.db.session() as s:
             m = s.scalar(select(Media).where(Media.public_token == token))
-        if not m:
+        if not m or m.deleted_at:   # in the library trash (bulk delete, undoable for a few minutes)
             raise HTTPException(404)
         allowed = {m.stored_name, m.jpeg_name} | ({n.name for n in core.settings.media_dir.glob(f"{m.id}-endcard-*.mp4")})
         if name not in allowed:
@@ -1486,12 +1625,12 @@ def add_edge_routes(edge: FastAPI, core: Core, ui: str) -> None:
                 f"<h1>Data deletion request</h1><p>Confirmation code: <code>{escape(code)}</code></p>"
                 f"<p>Status: <b data-status>{escape(st.get('status', 'unknown'))}</b></p>"
                 f"<p>Requested {escape(st.get('requested_at', ''))}. Instagram channels removed: {int(st.get('channels_deleted', 0))}. "
-                "Access tokens, scheduled posts and pulled comments for that account were deleted from this HuhQueue server.</p>"
+                "Access tokens, scheduled posts and pulled comments for that account were deleted from this HuhbyteAI server.</p>"
                 "</body></html>")
 
     @edge.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
     def privacy():
-        return ("<h1>Privacy</h1><p>HuhQueue is a self-hosted tool run by its owner for their own accounts. "
+        return ("<h1>Privacy</h1><p>HuhbyteAI is a self-hosted tool run by its owner for their own accounts. "
                 "Tokens are stored encrypted on the owner's computer and never shared.</p>"
                 + (privacy_html(core.settings.contact_email) if core.settings.landing else ""))
 

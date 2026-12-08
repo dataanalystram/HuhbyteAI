@@ -1,13 +1,17 @@
-// Media library: folders, tags, search, usage tracker, duplicate finder. Registry: media.list / media.update /
-// media.delete / media.usage / media.folders / media.upload.
+// Media library: folders, tags, search, usage tracker, duplicate finder, multi-select bulk actions. Registry: media.list /
+// media.update / media.delete / media.usage / media.folders / media.upload / media.bulk / media.bulk_usage / media.bulk_download.
+// Selection follows the familiar file-manager pattern: a checkbox per item, Shift-click selects a range, "Select all"
+// applies to what the current filter shows; selecting clears when the filter changes.
 import { motion } from 'motion/react'
-import { Camera, Copy, Crop, Folder, FolderPlus, Image as ImageIcon, Link2, Search, Tag, Trash2, Upload, Video, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Camera, Copy, Crop, Download, Folder, FolderInput, FolderPlus, Image as ImageIcon, Link2, Search, Tag, Tags, Trash2, Upload, Video, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { del, get, patch, post, upload } from '../api'
 import { go, setQuery, useRoute } from '../router'
+import { isAbort } from '../lib/abortable'
+import { useStore } from '../store'
 import ImageEditor from '../components/ImageEditor'
 import UnsplashPicker from '../components/UnsplashPicker'
-import { Badge, Button, cx, Empty, Input, SkeletonList, useToast, confirmAsync, promptAsync } from '../ui'
+import { Badge, Button, cx, Dialog, Empty, Input, SkeletonList, useToast, confirmAsync, promptAsync } from '../ui'
 
 const SMART = [['', 'All files'], ['unused', 'Unused'], ['duplicates', 'Duplicates']]
 
@@ -21,18 +25,97 @@ export default function Library() {
   const [editing, setEditing] = useState(null)
   const [unsplash, setUnsplash] = useState(false)
   const fileRef = useRef(null)
+  const { can } = useStore()
+  const [sel, setSel] = useState(() => new Set())
+  const anchor = useRef(null)
+  const [confirmDel, setConfirmDel] = useState(null)   // { ids, usage, force }
+  const [busy, setBusy] = useState('')
   const folder = query.folder ?? '*'
+  const filterKey = [query.q, folder, query.tag, query.kind, query.smart].join('|')
+  const ac = useRef(null)
   const load = () => {
+    ac.current?.abort()
+    const c = new AbortController()
+    ac.current = c
     const p = new URLSearchParams()
     if (query.q) p.set('q', query.q)
     if (folder !== '*') p.set('folder', folder)
     if (query.tag) p.set('tag', query.tag)
     if (query.kind) p.set('kind', query.kind)
     if (query.smart) p.set(query.smart, 'true')
-    get('/api/media?' + p).then(setItems).catch((e) => toast(e.message, 'err'))
-    get('/api/media-folders').then(setMeta).catch(() => {})
+    get('/api/media?' + p, { signal: c.signal }).then((r) => { if (!c.signal.aborted) setItems(r) }).catch((e) => { if (!isAbort(e)) toast(e.message, 'err') })
+    get('/api/media-folders', { signal: c.signal }).then((r) => { if (!c.signal.aborted) setMeta(r) }).catch(() => {})
   }
-  useEffect(load, [query.q, folder, query.tag, query.kind, query.smart])
+  useEffect(() => { setSel(new Set()); anchor.current = null; load(); return () => ac.current?.abort() }, [filterKey])
+  useEffect(() => { const f = () => load(); window.addEventListener('huhq:media-changed', f); return () => window.removeEventListener('huhq:media-changed', f) })
+  // keep the selection to what is on screen (an item deleted in another tab drops out)
+  const shown = useMemo(() => new Set((items || []).map((m) => m.id)), [items])
+  const picked = [...sel].filter((id) => shown.has(id))
+  const changed = () => { window.dispatchEvent(new Event('huhq:media-changed')) }
+  const toggle = (m, e) => {
+    const list = items || []
+    const i = list.findIndex((x) => x.id === m.id)
+    const from = anchor.current   // read now: the updater below runs later, after the anchor moved
+    setSel((prev) => {
+      const next = new Set(prev)
+      const a = from === null ? -1 : list.findIndex((x) => x.id === from)
+      if (e?.shiftKey && a >= 0) {
+        const on = !prev.has(m.id) || prev.has(from)
+        for (let k = Math.min(a, i); k <= Math.max(a, i); k++) if (list[k]) on ? next.add(list[k].id) : next.delete(list[k].id)
+      } else if (next.has(m.id)) next.delete(m.id)
+      else next.add(m.id)
+      return next
+    })
+    anchor.current = m.id
+  }
+  const allOn = items?.length > 0 && picked.length === items.length
+  const selectAll = (on) => { setSel(on ? new Set((items || []).map((m) => m.id)) : new Set()); anchor.current = null }
+  const bulk = async (body, msg) => {
+    setBusy(body.action)
+    try {
+      const r = await post('/api/media/bulk', { ...body, ids: picked })
+      toast(`${msg(r.count)}${r.failed ? ` · ${r.failed} skipped` : ''}`)
+      setSel(new Set()); changed(); load()
+      return r
+    } catch (e) { toast(e.message, 'err') } finally { setBusy('') }
+  }
+  const bulkTags = async (action) => {
+    const raw = await promptAsync(action === 'tag' ? 'Tags to add (comma separated)' : 'Tags to remove (comma separated)',
+      { title: action === 'tag' ? `Tag ${picked.length} file(s)` : `Remove tags from ${picked.length} file(s)`, ok: action === 'tag' ? 'Add tags' : 'Remove', placeholder: 'launch, q4' })
+    const tags = (raw || '').split(',').map((x) => x.trim()).filter(Boolean)
+    if (tags.length) bulk({ action, tags }, (n) => `${action === 'tag' ? 'Tagged' : 'Untagged'} ${n} file(s)`)
+  }
+  const bulkMove = async () => {
+    const f = await promptAsync(`Folder for ${picked.length} file(s) - use / for sub-folders, leave blank for none`,
+      { title: 'Move to folder', ok: 'Move', value: folder !== '*' ? folder : '', placeholder: meta.folders.find((x) => x.name)?.name || 'launches/2026' })
+    if (f === null) return
+    bulk({ action: 'move', folder: f.trim() }, (n) => `Moved ${n} file(s) to ${f.trim() || 'no folder'}`)
+  }
+  const bulkDownload = () => {
+    const a = document.createElement('a')
+    a.href = '/api/media/bulk-download?ids=' + encodeURIComponent(picked.join(','))
+    a.download = 'huhbyteai-media.zip'
+    document.body.appendChild(a); a.click(); a.remove()
+  }
+  const askDelete = async () => {
+    try { setConfirmDel({ ids: picked, usage: await get('/api/media/bulk-usage?ids=' + encodeURIComponent(picked.join(','))), force: false }) }
+    catch (e) { toast(e.message, 'err') }
+  }
+  const doDelete = async () => {
+    const { ids, force } = confirmDel
+    setBusy('delete')
+    try {
+      const r = await post('/api/media/bulk', { action: 'delete', ids, force })
+      setConfirmDel(null); setSel(new Set()); setOpen(null); changed(); load()
+      const skipped = r.failed ? ` · ${r.failed} kept (in use)` : ''
+      if (r.undo) {
+        toast(`Deleted ${r.count} file(s)${skipped}`, 'ok', { duration: 12000, action: { label: 'Undo', onClick: async () => {
+          try { const u = await post('/api/media/bulk', { action: 'restore', ids: r.undo.ids }); toast(`Restored ${u.count} file(s)`); changed(); load() }
+          catch (e) { toast(e.message, 'err') }
+        } } })
+      } else toast(`Nothing deleted${skipped}`, 'err')
+    } catch (e) { toast(e.message, 'err') } finally { setBusy('') }
+  }
   useEffect(() => { if (open) get(`/api/media/${open.id}/usage`).then(setUsage); else setUsage(null) }, [open?.id])
 
   const onFiles = async (files) => {
@@ -104,21 +187,53 @@ export default function Library() {
             {['', 'image', 'video'].map((k) => <Button key={k} size="sm" variant={(query.kind || '') === k ? 'primary' : 'ghost'} onClick={() => setQuery({ kind: k })} data-testid={`library-kind-${k || 'all'}`}>{k ? k[0].toUpperCase() + k.slice(1) + 's' : 'All types'}</Button>)}
             {folder !== '*' && <Badge tone="lav" data-testid="library-current-folder"><Folder className="mr-1 inline size-3" />{folder || 'No folder'}<button className="ml-1 cursor-pointer" onClick={() => setQuery({ folder: '' })} aria-label="All folders"><X className="inline size-3" /></button></Badge>}
           </div>
+          {items?.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-[13px]" data-testid="library-select-row">
+              <label className="flex cursor-pointer items-center gap-2 text-ink-2">
+                <input type="checkbox" className="size-4 cursor-pointer accent-lav-600" checked={allOn} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && !allOn }}
+                  onChange={(e) => selectAll(e.target.checked)} data-testid="library-select-all" aria-label={`Select all ${items.length} shown`} />
+                {picked.length ? `${picked.length} of ${items.length} selected` : `Select all ${items.length}`}
+              </label>
+              {picked.length > 0 && <button type="button" className="cursor-pointer text-lav-700 hover:underline" onClick={() => selectAll(false)} data-testid="library-select-none">Select none</button>}
+              <span className="hidden text-muted sm:inline">Shift-click to select a range</span>
+            </div>
+          )}
+          {picked.length > 0 && (
+            <div role="toolbar" aria-label="Selected files" data-testid="library-bulk-bar"
+              className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-lav-200 bg-surface p-2 shadow-pop">
+              <span className="px-2 text-sm font-medium" data-testid="library-bulk-count">{picked.length} selected</span>
+              {can.write && <>
+                <Button size="sm" variant="ghost" loading={busy === 'tag'} onClick={() => bulkTags('tag')} data-testid="library-bulk-tag"><Tag className="size-4" />Tag</Button>
+                <Button size="sm" variant="ghost" loading={busy === 'untag'} onClick={() => bulkTags('untag')} data-testid="library-bulk-untag"><Tags className="size-4" />Remove tag</Button>
+                <Button size="sm" variant="ghost" loading={busy === 'move'} onClick={bulkMove} data-testid="library-bulk-move"><FolderInput className="size-4" />Move</Button>
+              </>}
+              <Button size="sm" variant="ghost" onClick={bulkDownload} data-testid="library-bulk-download"><Download className="size-4" />Download</Button>
+              {can.write && <Button size="sm" variant="danger-ghost" onClick={askDelete} data-testid="library-bulk-delete"><Trash2 className="size-4" />Delete</Button>}
+              <Button size="icon-sm" variant="ghost" className="ml-auto" aria-label="Clear selection" onClick={() => selectAll(false)} data-testid="library-bulk-clear"><X className="size-4" /></Button>
+            </div>
+          )}
           <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFiles([...e.dataTransfer.files]) }}
             className="min-h-64 rounded-3xl border border-dashed border-lav-200 p-3" data-testid="library-dropzone">
             {items === null ? <SkeletonList rows={2} /> : !items.length ? (
               <Empty icon={ImageIcon} title={query.smart === 'duplicates' ? 'No duplicates' : 'Nothing here yet'} testid="library-empty">Drop images, videos or a .zip here, or use Upload.</Empty>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-                {items.map((m) => (
-                  <motion.button layout key={m.id} onClick={() => setOpen(m)} data-testid="library-item" data-id={m.id}
-                    className={cx('group relative cursor-pointer overflow-hidden rounded-2xl border bg-surface text-left shadow-soft transition hover:-translate-y-0.5', m.duplicate_group ? 'border-amber-300' : 'border-lav-100')}>
+                {items.map((m) => { const on = sel.has(m.id); return (
+                  <motion.div layout key={m.id} data-testid="library-item" data-id={m.id} data-selected={on ? '1' : '0'}
+                    className={cx('group relative overflow-hidden rounded-2xl border bg-surface text-left shadow-soft transition', on ? 'border-lav-600 ring-2 ring-lav-400' : m.duplicate_group ? 'border-amber-300' : 'border-lav-100')}>
+                  <input type="checkbox" checked={on} onChange={() => {}} onClick={(e) => { e.stopPropagation(); toggle(m, e) }}
+                    aria-label={`Select ${m.title || m.filename}`} data-testid="library-item-select"
+                    className={cx('absolute right-2 top-2 z-10 size-5 cursor-pointer rounded accent-lav-600 transition-opacity', on || picked.length ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')} />
+                  <button type="button" onClick={(e) => (picked.length || e.shiftKey ? toggle(m, e) : setOpen(m))} data-testid="library-item-open"
+                    aria-label={picked.length ? `Select ${m.title || m.filename}` : `Open ${m.title || m.filename}`}
+                    className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-lav-500">
                     <div className="aspect-square bg-lav-50">{m.kind === 'document' ? <div className="flex size-full flex-col items-center justify-center gap-1 bg-lav-50 text-[10px] font-semibold text-lav-700" data-testid="media-document"><span className="rounded bg-lav-600 px-1.5 py-0.5 text-white">PDF</span><span className="max-w-full truncate px-1">{m.filename}</span></div> : m.kind === 'video' ? <video src={m.url} className="size-full object-cover" muted /> : <img src={m.url} alt={m.alt_text || m.filename} className="size-full object-cover" loading="lazy" />}</div>
                     <div className="p-2"><p className="truncate text-xs font-medium">{m.title || m.filename}</p>
                       <p className="flex items-center gap-1 text-[11px] text-muted">{m.kind === 'video' ? <Video className="size-3" /> : <ImageIcon className="size-3" />}{m.uses ? `used ${m.uses}×` : 'unused'}{m.folder && ` · ${m.folder}`}</p></div>
-                    {m.duplicate_group && <span className="absolute left-2 top-2"><Badge tone="amber">duplicate</Badge></span>}
-                  </motion.button>
-                ))}
+                  </button>
+                    {m.duplicate_group && <span className="pointer-events-none absolute left-2 top-2"><Badge tone="amber">duplicate</Badge></span>}
+                  </motion.div>
+                ) })}
               </div>
             )}
           </div>
@@ -149,6 +264,31 @@ export default function Library() {
           </motion.aside>
         </div>
       )}
+      <Dialog open={!!confirmDel} onClose={() => setConfirmDel(null)} title={`Delete ${confirmDel?.usage.count ?? 0} file${confirmDel?.usage.count === 1 ? '' : 's'}?`} testid="library-delete-dialog"
+        footer={<>
+          <Button variant="ghost" onClick={() => setConfirmDel(null)} data-testid="library-delete-cancel">Cancel</Button>
+          <Button variant="danger" loading={busy === 'delete'} onClick={doDelete} data-testid="library-delete-confirm"
+            disabled={!confirmDel || confirmDel.usage.count === 0 || confirmDel.usage.count <= confirmDel.usage.blocked}>Delete</Button>
+        </>}>
+        {confirmDel && (() => { const u = confirmDel.usage; const inUse = Math.max(0, u.in_unsent_posts - u.blocked); return (
+          <div className="space-y-3 text-sm text-ink-2" data-testid="library-delete-summary">
+            <p>You can undo this for 10 minutes. After that the files are removed for good.</p>
+            {u.used > 0 && <p>{u.used} of them {u.used === 1 ? 'is' : 'are'} used in posts or ideas.</p>}
+            {inUse > 0 && (
+              <div className="flex gap-2 rounded-xl bg-amber-50 p-3 text-amber-800" data-testid="library-delete-warning">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <div className="space-y-2">
+                  <p><b>{inUse}</b> {inUse === 1 ? 'is' : 'are'} in posts that haven’t gone out yet{u.in_scheduled_posts ? ` (${u.in_scheduled_posts} scheduled)` : ''}. {confirmDel.force ? 'Those posts will lose the file.' : 'They will be kept.'}</p>
+                  {can.publish && <label className="flex cursor-pointer items-center gap-2 font-medium">
+                    <input type="checkbox" className="size-4 accent-rose-600" checked={confirmDel.force} onChange={(e) => setConfirmDel({ ...confirmDel, force: e.target.checked })} data-testid="library-delete-force" aria-label="Delete files used in unsent posts too" />
+                    Delete those too</label>}
+                </div>
+              </div>
+            )}
+            {u.blocked > 0 && <p className="text-muted" data-testid="library-delete-blocked">{u.blocked} can’t be deleted: a post using it is publishing now or is on a channel you can’t edit.</p>}
+          </div>
+        ) })()}
+      </Dialog>
       <UnsplashPicker open={unsplash} onClose={() => setUnsplash(false)} onPicked={(m) => { setOpen(m); load() }} />
       <ImageEditor media={editing} open={!!editing} onClose={() => setEditing(null)} onSaved={(m) => { setOpen(m); load() }} />
     </div>

@@ -3,7 +3,8 @@
 import { AtSign, Check, CheckCheck, ExternalLink, Inbox, MessageSquareQuote, PenSquare, RefreshCw, Reply, RotateCcw, Send, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { get, post } from '../api'
-import { go } from '../router'
+import { go, setQuery, setTab, useRoute } from '../router'
+import { isAbort } from '../lib/abortable'
 import { useStore } from '../store'
 import { Badge, Button, Card, cx, Empty, Input, Select, SkeletonList, Tabs, useOutside, useToast } from '../ui'
 
@@ -130,25 +131,36 @@ function BulkBar({ ids, onDone, onClear }) {
 
 export function CommunityTab({ ch, connector }) {
   const toast = useToast()
-  const [kind, setKind] = useState('comment')
-  const [status, setStatus] = useState('open')
+  // kind + status live in the URL (?ckind=mention&cstatus=replied) so they deep-link and survive Back
+  const { query } = useRoute()
+  const kind = query.ckind === 'mention' ? 'mention' : 'comment'
+  const status = ['open', 'replied', 'resolved', 'all'].includes(query.cstatus) ? query.cstatus : 'open'
+  const setKind = (v) => setTab({ ckind: v === 'comment' ? '' : v })
+  const setStatus = (v) => setQuery({ cstatus: v === 'open' ? '' : v })
+  const ac = useRef(null)
   const [rows, setRows] = useState(null)
   const [meta, setMeta] = useState(null)
   const [sel, setSel] = useState([])
   const [busy, setBusy] = useState(false)
   const load = async () => {
+    ac.current?.abort()
+    const c = new AbortController()
+    ac.current = c
+    const signal = c.signal
     try {
       const st = status === 'all' ? 'all' : status
       if (kind === 'mention') {
-        const d = await get(`/api/channels/${ch.id}/mentions?status=${st}`)
+        const d = await get(`/api/channels/${ch.id}/mentions?status=${st}`, { signal })
+        if (signal.aborted) return
         setMeta(d); setRows(d.items)
       } else {
-        const d = await get(`/api/channels/${ch.id}/community?view=list&status=${st}`)
+        const d = await get(`/api/channels/${ch.id}/community?view=list&status=${st}`, { signal })
+        if (signal.aborted) return
         setMeta(d); setRows(d.comments)
       }
-    } catch (e) { toast(e.message, 'err'); setRows((x) => x || []) }
+    } catch (e) { if (!isAbort(e) && !signal.aborted) { toast(e.message, 'err'); setRows((x) => x || []) } }
   }
-  useEffect(() => { setRows(null); setSel([]); load() }, [ch.id, kind, status])
+  useEffect(() => { setRows(null); setSel([]); load(); return () => ac.current?.abort() }, [ch.id, kind, status])
   const sync = async () => {
     setBusy(true)
     try {
@@ -162,8 +174,8 @@ export function CommunityTab({ ch, connector }) {
   return (
     <div className="space-y-4" data-testid="channel-community">
       <div className="flex flex-wrap items-center gap-3">
-        <Tabs testid="channel-community-kind" value={kind} onChange={setKind} items={[['comment', 'Comments'], ['mention', 'Mentions']]} />
-        <Tabs testid="channel-comments-status" value={status} onChange={setStatus} items={[['open', 'Unanswered'], ['replied', 'Replied'], ['resolved', 'Resolved'], ['all', 'All']]} />
+        <Tabs testid="channel-community-kind" label="Comments or mentions" value={kind} onChange={setKind} items={[['comment', 'Comments'], ['mention', 'Mentions']]} />
+        <Tabs testid="channel-comments-status" label="Reply status" value={status} onChange={setStatus} items={[['open', 'Unanswered'], ['replied', 'Replied'], ['resolved', 'Resolved'], ['all', 'All']]} />
         <Button className="ml-auto" variant="outline" loading={busy} disabled={mentionsOff} onClick={sync} data-testid="channel-comments-sync"><RefreshCw className="size-4" />{kind === 'mention' ? 'Pull mentions' : 'Pull comments on recent posts'}</Button>
       </div>
       {sel.length > 0 && <BulkBar ids={sel} onClear={() => setSel([])} onDone={() => { setSel([]); load() }} />}

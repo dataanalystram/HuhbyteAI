@@ -35,7 +35,7 @@ const COPY = {
   linkedin: {
     title: 'Connect your LinkedIn profile',
     perks: ['Text, image, multi-image (up to 20), PDF document carousels and video', 'Link previews with the page’s own image', 'First comment under the post', 'Reminder 7 days before the 60-day login runs out'],
-    note: 'Uses “Sign In with LinkedIn” (OpenID) + “Share on LinkedIn” - no LinkedIn review needed. LinkedIn logins last 60 days; HuhQueue warns you a week before.',
+    note: 'Uses “Sign In with LinkedIn” (OpenID) + “Share on LinkedIn” - no LinkedIn review needed. LinkedIn logins last 60 days; HuhbyteAI warns you a week before.',
   },
   linkedin_page: {
     title: 'Connect LinkedIn company pages',
@@ -102,7 +102,7 @@ export default function Channels() {
                 </Button>
               ) : (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="connect-not-configured">
-                  <b>{net === 'instagram' ? 'Add your Meta App ID first.' : `Add your ${conn.name} app keys first.`}</b> HuhQueue signs in through <i>your own</i> developer app, so {conn.name} shows your app’s name on the consent screen. Paste the keys below - no terminal needed.
+                  <b>{net === 'instagram' ? 'Add your Meta App ID first.' : `Add your ${conn.name} app keys first.`}</b> HuhbyteAI signs in through <i>your own</i> developer app, so {conn.name} shows your app’s name on the consent screen. Paste the keys below - no terminal needed.
                 </div>
               )}
               <Field label="Redirect URI to register in the developer app"><CopyText text={providers.redirect_uris[net]} testid="connect-redirect-uri" /></Field>

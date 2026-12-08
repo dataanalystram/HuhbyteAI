@@ -78,11 +78,11 @@ export default function Onboarding({ cid, onClose }) {
           <div data-testid="onboarding-step-confirm">
             <div className="flex items-center justify-between border-b border-lav-100 px-6 py-4">
               <button className="cursor-pointer text-sm text-ink-2 hover:text-ink" onClick={switchAccount} data-testid="onboarding-switch"><RefreshCw className="mr-1 inline size-3.5" />Switch account</button>
-              <span className="flex items-center gap-2 pr-10" aria-label={`HuhQueue and ${net}`}><img src="/static/mark.png" alt="HuhQueue" className="size-7" /><ArrowLeftRight className="size-4 text-muted" /><NetIcon provider={ch.provider} size="md" /></span>
+              <span className="flex items-center gap-2 pr-10" aria-label={`HuhbyteAI and ${net}`}><img src="/static/mark.png" alt="HuhbyteAI" className="size-7" /><ArrowLeftRight className="size-4 text-muted" /><NetIcon provider={ch.provider} size="md" /></span>
             </div>
             <div className="px-8 py-8">
               <h2 className="text-center text-2xl font-semibold">Confirm your account</h2>
-              <p className="mt-1 text-center text-sm text-muted">This is the {net} {ch.type.toLowerCase()} HuhQueue will post to.</p>
+              <p className="mt-1 text-center text-sm text-muted">This is the {net} {ch.type.toLowerCase()} HuhbyteAI will post to.</p>
               <div className="mx-auto mt-6 flex max-w-md items-center gap-4 rounded-2xl border-2 border-lav-400 bg-lav-50/60 p-4" role="radio" aria-checked="true" data-testid="onboarding-account-card">
                 <ChannelAvatar ch={ch} size={52} />
                 <div className="min-w-0 flex-1"><p className="truncate font-semibold">{ch.display_name}</p><p className="text-sm text-muted">{ch.type}{ch.username ? ` · @${ch.username}` : ''}{ch.followers_count != null ? ` · ${ch.followers_count} followers` : ''}</p></div>

@@ -236,3 +236,18 @@ def test_planned_grid_instagram_live_and_story_filter(api):
         {"id": "L2", "media_type": "VIDEO", "media_product_type": "STORY", "permalink": "p2"}]})
     g = api.get(f"/api/channels/{ch['id']}/grid").json()
     assert g["live_supported"] and [m["external_id"] for m in g["live"]] == ["L1"]
+
+
+@pytest.mark.parametrize("body", [{"ids": "cm_1", "action": "resolve"}, {"ids": {"cm_1": 1}, "action": "resolve"},
+                                  {"ids": [{"x": 1}], "action": "resolve"}, {"ids": [], "action": "resolve"},
+                                  {"ids": [f"cm_{i}" for i in range(501)], "action": "resolve"},
+                                  {"ids": ["cm_1"], "action": ["resolve"]}, {"ids": ["cm_1"], "action": "reply", "text": 5}])
+def test_comments_bulk_bad_bodies_are_400(api, body):
+    assert api.post("/api/comments/bulk", body).status_code == 400
+
+
+@pytest.mark.parametrize("body", [{"ids": "cm_1"}, {"ids": [1]}, {"ids": [f"cm_{i}" for i in range(501)]},
+                                  {"media_external_id": {"a": 1}}, {"all": True, "only_status": ["open"]},
+                                  {"all": "yes"}])
+def test_bulk_resolve_bad_bodies_are_400(api, channel, body):
+    assert api.post(f"/api/channels/{channel['id']}/comments/bulk-resolve", body).status_code == 400

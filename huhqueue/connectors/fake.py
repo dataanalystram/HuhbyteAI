@@ -74,6 +74,20 @@ class FakeConnector(Connector):
     def post_comment(self, auth, media_external_id, text):
         return "fc_" + secrets.token_hex(3)
 
+    moderation = {"hide": True, "delete": True, "spam": True, "note": "Demo network: hide, delete and spam all work."}
+    moderated: list[dict] = []   # class-level log so tests can assert
+
+    def hide_comment(self, auth, comment_external_id, hidden=True):
+        FakeConnector.moderated.append({"id": comment_external_id, "action": "hide" if hidden else "unhide"})
+
+    def delete_comment(self, auth, comment_external_id):
+        if "FAIL" in comment_external_id:
+            raise PermanentError("Demo network refused the delete")
+        FakeConnector.moderated.append({"id": comment_external_id, "action": "delete"})
+
+    def spam_comment(self, auth, comment_external_id):
+        FakeConnector.moderated.append({"id": comment_external_id, "action": "spam"})
+
     def needs_refresh(self, auth: ChannelAuth, now: datetime) -> bool:
         return bool(auth.token_expires_at and auth.token_expires_at - now < timedelta(days=1))
 

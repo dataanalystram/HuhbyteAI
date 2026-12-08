@@ -1,4 +1,4 @@
-// Thin client for the HuhQueue REST API. The UI uses exactly the same API as agents/CLI (headless).
+// Thin client for the HuhbyteAI REST API. The UI uses exactly the same API as agents/CLI (headless).
 function cookie(name) {
   return document.cookie.split('; ').find((c) => c.startsWith(name + '='))?.split('=')[1] || ''
 }
@@ -11,13 +11,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body, form } = {}) {
+export async function api(path, { method = 'GET', body, form, signal } = {}) {
   const headers = {}
   if (method !== 'GET') headers['X-CSRF-Token'] = cookie('huhq_csrf')
   let payload
   if (form) payload = form
   else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }
-  const r = await fetch(path, { method, headers, body: payload, credentials: 'same-origin' })
+  const r = await fetch(path, { method, headers, body: payload, credentials: 'same-origin', signal })
   const isJson = (r.headers.get('content-type') || '').includes('json')
   const data = isJson ? await r.json() : await r.text()
   if (!r.ok) {
@@ -27,11 +27,12 @@ export async function api(path, { method = 'GET', body, form } = {}) {
   return data
 }
 
-export const get = (p) => api(p)
-export const post = (p, body = {}) => api(p, { method: 'POST', body })
-export const patch = (p, body = {}) => api(p, { method: 'PATCH', body })
-export const put = (p, body = {}) => api(p, { method: 'PUT', body })
-export const del = (p) => api(p, { method: 'DELETE' })
+// `o.signal` (AbortController) cancels the request when the view it belongs to changes.
+export const get = (p, o = {}) => api(p, o)
+export const post = (p, body = {}, o = {}) => api(p, { method: 'POST', body, ...o })
+export const patch = (p, body = {}, o = {}) => api(p, { method: 'PATCH', body, ...o })
+export const put = (p, body = {}, o = {}) => api(p, { method: 'PUT', body, ...o })
+export const del = (p, o = {}) => api(p, { method: 'DELETE', ...o })
 
 export async function upload(files, fields = {}) {
   const form = new FormData()

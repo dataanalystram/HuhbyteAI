@@ -7,7 +7,7 @@ import re
 import httpx
 
 from ..conftest import make_image
-from .conftest import PASSWORD, T, api, goto, toast, ask_ok
+from .conftest import PASSWORD, T, api, goto, toast, ask_ok, close_composer
 
 def close_palette(page):
     """The command palette is a full-screen overlay; make sure it is gone before the next click."""
@@ -57,7 +57,7 @@ def test_11_channel_dashboard_and_posting_schedule(page, server):
     T(page, "channel-refresh-profile").click(); toast(page, "Profile refreshed")
     T(page, "channel-tabs-publish").click(); T(page, "page-queue").wait_for()
     goto(page, server, f"/channel/{cid}?tab=overview")
-    T(page, "channel-new-post").click(); T(page, "composer").wait_for(); T(page, "composer-close").click()
+    T(page, "channel-new-post").click(); T(page, "composer").wait_for(); close_composer(page)
     T(page, "channel-reconnect").click(); T(page, "connect-explainer").wait_for()
 
 
@@ -94,7 +94,7 @@ def test_12_settings_every_section(page, server):
     T(page, "token-create").click(); T(page, "token-minted").wait_for()
     assert "mcpServers" in T(page, "token-minted").inner_text()
     T(page, "token-toggle-approval").first.click()
-    T(page, "token-revoke").first.click(); toast(page, "revoked")
+    T(page, "token-revoke").first.click(); T(page, "token-revoke-confirm").click(); toast(page, "revoked")
     assert T(page, "audit-table").is_visible()
     T(page, "settings-nav-security").click()
     T(page, "security-current").fill(PASSWORD); T(page, "security-new").fill(PASSWORD + "x"); T(page, "security-change").click(); toast(page, "changed")
@@ -110,8 +110,8 @@ def test_13_global_chrome_palette_shortcuts_notifications_logout(page, server):
         assert T(page, s).is_visible()
     T(page, "home-post-all").click(); T(page, "composer").wait_for()
     assert T(page, "composer-channel").count() == page.locator("[data-testid=composer-channel][aria-pressed=true]").count()
-    T(page, "composer-close").click()
-    T(page, "home-create").click(); T(page, "composer").wait_for(); T(page, "composer-close").click()
+    close_composer(page)
+    T(page, "home-create").click(); T(page, "composer").wait_for(); close_composer(page)
     T(page, "open-command-palette").click()
     # click the exact item: a 2+ word query puts "Ask HuhQueue" first, so Enter asked the assistant (the old flake)
     T(page, "command-input").fill("calendar week view")

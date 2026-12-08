@@ -20,6 +20,7 @@ MCP_EXEMPT = {
     "media.upload_files": "multipart upload; MCP has the upload_media tool (local path / URL)",
     "report.pdf": "binary file download", "report.csv": "file download (report.summary returns the data as JSON)",
     "report.archive_download": "binary file download",
+    "media.bulk_download": "binary file download (a .zip of the selected media)",
 }
 NOT_ACTIONS = {("GET", "/api/auth/status"), ("POST", "/api/actions/{}:run"), ("POST", "/api/assistant/command"),
                ("POST", "/api/assistant/confirm")}
@@ -64,7 +65,8 @@ def test_every_ui_api_call_is_a_registry_action_with_an_mcp_tool():
 def test_mcp_tools_cover_agent_visible_actions():
     import huhqueue.api.app  # noqa: F401
     tools = set(reg.mcp_tool_names())
-    hidden = [a.id for a in reg.ACTIONS if a.method and a.agent_visible() and a.mcp and a.tool not in tools]
+    classic = set(reg.LEGACY_TOOLS.values())   # offered under their classic name (list_channels, schedule_post, ...)
+    hidden = [a.id for a in reg.ACTIONS if a.method and a.agent_visible() and a.mcp and a.tool not in tools and a.id not in classic]
     assert not hidden
     # mcp=False is only for local-machine actions (tunnel); everything else an agent may do is a tool
     off = {a.id for a in reg.ACTIONS if a.method and a.agent_visible() and not a.mcp}

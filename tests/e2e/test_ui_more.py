@@ -7,7 +7,7 @@ import re
 import httpx
 
 from ..conftest import make_image
-from .conftest import PASSWORD, T, api, goto, toast, ask_ok
+from .conftest import PASSWORD, T, api, goto, toast, ask_ok, close_composer
 
 # ------------------------------------------------------------------ the test, in order
 def test_00_login_and_seed(page, server, tmp_path_factory):
@@ -41,7 +41,7 @@ def test_07_calendar_controls_and_drag(page, server):
     cell.hover(); cell.get_by_test_id("calendar-add").click()
     T(page, "composer").wait_for()
     assert T(page, "composer-datetime").input_value()
-    T(page, "composer-close").click()
+    close_composer(page)
     # drag a scheduled post into a later cell
     goto(page, server, "/calendar?view=month")
     T(page, "calendar-month").wait_for()
@@ -74,8 +74,8 @@ def test_08_ideas_board(page, server):
     T(page, "idea-dialog-to-post").click()
     T(page, "composer").wait_for()
     assert "Mixture" in T(page, "composer-caption").input_value() or T(page, "composer-caption").input_value()
-    T(page, "composer-close").click()
-    T(page, "idea-card").first.hover(); T(page, "idea-to-post").first.click(); T(page, "composer-close").click()
+    close_composer(page)
+    T(page, "idea-card").first.hover(); T(page, "idea-to-post").first.click(); close_composer(page)
     T(page, "ideas-view-gallery").click(); T(page, "ideas-gallery").wait_for()
     T(page, "ideas-view-board").click()
     T(page, "ideas-tag-filter").select_option(index=1); T(page, "ideas-tag-filter").select_option(index=0)
@@ -93,7 +93,9 @@ def test_09_community_inbox(page, server):
     for st in ("answered", "flagged", "assigned", "all", "open"):
         T(page, f"community-filter-{st}").click()
     T(page, "community-filter-answered").click()
-    T(page, "comment-reopen").first.click(); toast(page, "Reopened")
+    # inbox v2: actions live in the conversation pane for the open comment; open the one marked done
+    T(page, "comment-card").filter(has_text="Done").first.locator("[data-testid=inbox-open]").click()
+    T(page, "comment-reopen").click(); toast(page, "Reopened")
     T(page, "community-filter-all").click()
     T(page, "comments-view-post").click(); T(page, "comments-view-list").click()
     T(page, "comments-search").fill("model"); page.wait_for_timeout(300); T(page, "comments-search").fill("")

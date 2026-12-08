@@ -4,9 +4,10 @@
 import { CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Clock3, List, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, patch } from '../api'
-import { go, setQuery, useRoute } from '../router'
+import { go, setQuery, setTab, useRoute } from '../router'
+import { isAbort } from '../lib/abortable'
 import { useStore } from '../store'
-import { Badge, Button, ChannelAvatar, cx, Empty, Skeleton, SkeletonList, Switch, useToast } from '../ui'
+import { Badge, Button, ChannelAvatar, cx, Empty, Skeleton, SkeletonList, Switch, Tabs, useToast } from '../ui'
 import PostCard, { STATUS } from '../components/PostCard'
 import FilterBar, { useFilters, zoned } from '../components/FilterBar'
 
@@ -53,19 +54,27 @@ export default function CalendarPage() {
   }, [view, query.date])
   const filterKey = ['ch', 'type', 'status', 'tag', 'campaign', 'q'].map((k) => fl.f[k]).join('|')
 
+  const ac = useRef(null)
   const load = async () => {
+    ac.current?.abort()
+    const c = new AbortController()
+    ac.current = c
+    const signal = c.signal
     // pad the window by a day each side so a timezone switch never drops edge posts
     const lo = new Date(days[0]); lo.setDate(lo.getDate() - 1)
     const hi = new Date(days[days.length - 1]); hi.setDate(hi.getDate() + 2)
     const p = fl.params({ start: ymd(lo) + 'T00:00', end: ymd(hi) + 'T00:00' })
     if (!fl.f.status) p.set('status', 'scheduled,sending,processing,sent,failed,needs_action,pending_approval,draft')
-    setRows(await get('/api/posts?' + p))
+    const r = await get('/api/posts?' + p, { signal })
+    if (signal.aborted) return
+    setRows(r)
     if (showNoDate) {
       const u = fl.params({ undated: 'true' }); u.set('status', 'draft')
-      setUndated(await get('/api/posts?' + u))
+      const x = await get('/api/posts?' + u, { signal })
+      if (!signal.aborted) setUndated(x)
     }
   }
-  useEffect(() => { load().catch((e) => toast(e.message, 'err')) }, [days, filterKey, showNoDate])
+  useEffect(() => { load().catch((e) => !isAbort(e) && toast(e.message, 'err')); return () => ac.current?.abort() }, [days, filterKey, showNoDate])
   useEffect(() => { const f = () => load(); window.addEventListener('huhq:posts-changed', f); return () => window.removeEventListener('huhq:posts-changed', f) })
   useEffect(() => { if (view === 'week' && scroller.current) scroller.current.scrollTop = 7 * ROW_H }, [view, rows === null])
 
@@ -136,12 +145,8 @@ export default function CalendarPage() {
   const title = view === 'month' ? anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
     : `${days[0].toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${days[days.length - 1].toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
   const viewTabs = (
-    <div className="inline-flex rounded-xl border border-lav-200 bg-surface p-1" role="tablist" aria-label="Calendar view" data-testid="calendar-view">
-      {[['list', 'List', List], ['week', 'Week', CalendarDays], ['month', 'Month', CalendarDays]].map(([v, l, I]) => (
-        <button key={v} role="tab" aria-selected={view === v} onClick={() => setQuery({ view: v })} data-testid={`calendar-view-${v}`}
-          className={cx('flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] transition', view === v ? 'bg-lav-100 font-medium text-ink' : 'text-muted hover:text-ink')}><I className="size-3.5" />{l}</button>
-      ))}
-    </div>
+    <Tabs testid="calendar-view" label="Calendar view" value={view} onChange={(v) => setTab({ view: v })}
+      items={[['list', 'List', List], ['week', 'Week', CalendarDays], ['month', 'Month', CalendarDays]].map(([v, l, I]) => [v, <span key={v} className="flex items-center gap-1.5"><I className="size-3.5" />{l}</span>])} />
   )
 
   return (

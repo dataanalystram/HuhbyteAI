@@ -12,7 +12,7 @@ the rest; the response lists each id's result.
   GET  /api/posts/export.csv        CSV of the selected posts, or of any post filter
   POST /api/targets/{id}/move       move one unsent post to another channel (keeps its schedule)
   POST /api/channels/bulk-settings  apply timezone, daily limit, pause, posting goal, notifications, link shortening,
-                                    UTM, days off or another channel's posting times to many channels
+                                    UTM, days off, another channel's posting times, a preset or exact slots to many channels
   POST /api/notifications/test      send a test notification through the configured push webhook
 """
 from __future__ import annotations
@@ -259,19 +259,40 @@ def add_bulk_routes(app: FastAPI, core, approval_actor, post_list, auth_ok_human
     @app.post("/api/channels/bulk-settings", tags=["channels", "bulk"])
     async def channels_bulk_settings(request: Request, payload: dict = Body(...)):
         """Apply the same settings to many channels (each channel goes through its own settings routes)."""
+        from sqlalchemy import select
+
+        from ..models import Channel
         ids = payload.get("channel_ids")
-        if not isinstance(ids, list) or not ids:
+        if not isinstance(ids, list) or not ids or any(not isinstance(x, str) or not x for x in ids):
             _bad("Send the channels as 'channel_ids': [...] (or ['all'])")
+        ids = list(dict.fromkeys(ids))
+        if len(ids) > MAX_IDS:
+            _bad(f"At most {MAX_IDS} channels per bulk action")
+        visible = getattr(request.state, "visible_channels", None)
+        with core.db.session() as s:
+            known = [c for (c,) in s.execute(select(Channel.id).order_by(Channel.created_at))]
+        known = [c for c in known if visible is None or c in visible]
         if "all" in ids:
-            from ..models import Channel
-            from sqlalchemy import select
-            with core.db.session() as s:
-                ids = [c for (c,) in s.execute(select(Channel.id))]
+            ids = known
+        elif set(ids) - set(known):   # a missing channel and one you can't see look the same
+            _bad("Channel not found", 404)
+        settings = payload.get("settings")
+        if settings is not None and not isinstance(settings, dict):
+            _bad("'settings' must be an object")
         ch_patch = {k: payload[k] for k in CHANNEL_FIELDS if k in payload}
-        st_patch = {k: v for k, v in (payload.get("settings") or {}).items() if k in CHANNEL_SETTING_FIELDS}
+        st_patch = {k: v for k, v in (settings or {}).items() if k in CHANNEL_SETTING_FIELDS}
         src = payload.get("copy_slots_from") or ""
-        if not (ch_patch or st_patch or src):
-            _bad("Nothing to change: give timezone, daily_limit, paused, settings{...} or copy_slots_from")
+        slots, preset = payload.get("slots"), payload.get("preset") or ""
+        if not isinstance(src, str) or not isinstance(preset, str):
+            _bad("'copy_slots_from' and 'preset' must be text")
+        if slots is not None and (not isinstance(slots, list) or len(slots) > MAX_IDS):
+            _bad(f"'slots' must be a list of {{weekday, time}} (at most {MAX_IDS})")
+        if sum(bool(x) for x in (src, preset, slots is not None)) > 1:
+            _bad("Give only one of copy_slots_from, preset or slots")
+        if src and src not in known:
+            _bad("Channel not found", 404)
+        if not (ch_patch or st_patch or src or preset or slots is not None):
+            _bad("Nothing to change: give timezone, daily_limit, paused, settings{...}, copy_slots_from, preset or slots")
         results = []
         for cid in dict.fromkeys(str(x) for x in ids):
             row, errs = {"id": cid, "ok": True}, []
@@ -282,6 +303,10 @@ def add_bulk_routes(app: FastAPI, core, approval_actor, post_list, auth_ok_human
                 steps.append(("channel.settings_update", {"id": cid, **st_patch}))
             if src and src != cid:
                 steps.append(("channel.slots_generate", {"id": cid, "mode": "copy", "source_channel_id": src}))
+            if preset:
+                steps.append(("channel.slots_preset", {"id": cid, "preset": preset}))
+            if slots is not None:
+                steps.append(("channel.slots_set", {"id": cid, "slots": slots}))
             for aid, inp in steps:
                 st, data = await dispatch(app, request, reg.get(aid), inp)
                 if not 200 <= st < 300:
@@ -297,7 +322,7 @@ def add_bulk_routes(app: FastAPI, core, approval_actor, post_list, auth_ok_human
         url = (core.prefs().get("notify_webhook_url") or "").strip()
         if not url:
             _bad("Add a webhook URL first (Settings › Notifications)")
-        webhook(core, {"level": "info", "kind": "test", "message": "HuhQueue test notification - push alerts work."})
+        webhook(core, {"level": "info", "kind": "test", "message": "HuhbyteAI test notification - push alerts work."})
         return {"ok": True, "sent_to": url.split("?")[0][:80], "kinds": NOTIFY_KINDS}
 
 
@@ -314,10 +339,13 @@ for _a in (
             "tag": S, "q": S, "start": S, "end": S, "post_type": S, "campaign": S, "limit": I},
            examples=("export my sent posts from October as CSV",), group="post", ui="Publish list › select › Export CSV"),
     Action("channel.bulk_settings", "Apply settings to many channels (timezone, daily limit, pause, posting goal, notifications, "
-           "link shortening, UTM, days off, copy posting times)", "POST", "/api/channels/bulk-settings",
+           "link shortening, UTM, days off, copy posting times, a preset or exact posting times)", "POST", "/api/channels/bulk-settings",
            {"channel_ids": {**SA, "description": "channel ids or ['all']"}, "timezone": S, "daily_limit": I, "paused": B,
             "settings": {**O, "description": "{posting_goal, notify_default, link_shortening, utm_enabled, utm_source, utm_medium, "
-                         "utm_campaign, disabled_days[0-6]}"}, "copy_slots_from": {**S, "description": "channel id whose posting times to copy"}},
+                         "utm_campaign, disabled_days[0-6]}"}, "copy_slots_from": {**S, "description": "channel id whose posting times to copy"},
+            "preset": {**S, "description": "posting-times preset to apply to every channel"},
+            "slots": {"type": "array", "items": {"type": "object", "properties": {"weekday": I, "time": S}},
+                      "description": "exact weekly posting times for every channel (replaces theirs)"}},
            ("channel_ids",), "admin", "write", examples=("turn on link shortening for all channels",), group="channel",
            ui="Settings › Channels › Bulk edit"),
     Action("notifications.test", "Send a test push notification", "POST", "/api/notifications/test", scope="admin", risk="write",

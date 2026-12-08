@@ -1,4 +1,5 @@
 import { StrictMode } from 'react'
+import { MotionConfig } from 'motion/react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
@@ -9,4 +10,5 @@ const forced = new URLSearchParams(window.location.search).get('theme')
 if (forced === 'dark' || forced === 'light') localStorage.setItem('huhq-theme', forced)
 applyTheme(getTheme())
 
-createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>)
+// reducedMotion="user": animations follow the system's Reduce motion setting
+createRoot(document.getElementById('root')).render(<StrictMode><MotionConfig reducedMotion="user"><App /></MotionConfig></StrictMode>)

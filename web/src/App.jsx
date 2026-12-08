@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Bell, CalendarDays, ChartNoAxesColumn, ChevronDown, ChevronRight, Command, House, Lightbulb, LogOut, MessagesSquare, Moon, Plus, PlugZap,
-  Search, Settings, ListOrdered, PenSquare, Lock, ArrowRight, Sun, PanelLeftClose, PanelLeftOpen, Bot, FileText, Contact, Images, Rocket,
+  Search, Settings, ListOrdered, PenSquare, Lock, ArrowRight, Sun, PanelLeftClose, PanelLeftOpen, Bot, FileText, Contact, Images, Rocket, BookOpen,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from './api'
@@ -10,6 +10,8 @@ import { StoreProvider, useStore } from './store'
 import { Badge, Button, ChannelAvatar, cx, Input, Kbd, Skeleton, ToastProvider, useOutside, useToast, AskHost } from './ui'
 import { toggleTheme, useTheme } from './theme'
 import CircularText from './components/CircularText'
+import NotificationCenter from './components/NotificationCenter'
+import { broadcast, onBroadcast } from './lib/sync'
 import Composer from './pages/Composer'
 import Onboarding from './components/Onboarding'
 import { AgentsBanner } from './components/AgentSafety'
@@ -25,6 +27,7 @@ import Community from './pages/Community'
 import Insights from './pages/Insights'
 import SettingsPage from './pages/Settings'
 import Growth from './pages/Growth'
+import Docs from './pages/Docs'
 import { InviteAccept, ROLE_TONE, roleName } from './components/Team'
 
 // [path, label, icon, shortcut, indent]  (Calendar is a view of Publish, like Buffer's List/Calendar toggle)
@@ -38,9 +41,11 @@ const NAV = [
   ['/library', 'Library', Images, 'g l'],
   ['/insights', 'Insights', ChartNoAxesColumn, 'g a'],
   ['/growth', 'Growth', Rocket, 'g g'],
+  ['/docs', 'Docs', BookOpen, 'g d'],
   ['/settings', 'Settings', Settings, 'g s'],
 ]
-const logout = () => post('/api/auth/logout').then(() => { window.location.hash = '#/home'; window.location.reload() })
+// signing out in one tab signs out every open tab (BroadcastChannel); they drop to the login screen
+const logout = () => post('/api/auth/logout').finally(() => { broadcast('logout'); window.location.hash = '#/home'; window.location.reload() })
 
 function Login({ onDone }) {
   const [status, setStatus] = useState(null)
@@ -71,12 +76,12 @@ function Login({ onDone }) {
       <motion.form onSubmit={submit} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-sm rounded-3xl border border-lav-200 bg-surface p-8 shadow-pop" aria-label="Log in" data-testid="login-form">
         <div className="mb-6 flex items-center gap-4">
-          <CircularText size={84} text="HUHQUEUE • HUHBYTE • ">
+          <CircularText size={84} text="HUHBYTEAI • HUHBYTEAI • ">
             <img src="/static/mark.png" alt="" className="size-9" />
           </CircularText>
           <div>
             <h1 className="text-xl font-semibold">{setup ? 'Create your password' : 'Welcome back'}</h1>
-            <p className="text-sm text-muted">{setup ? 'First run - protects this app on your laptop.' : 'Log in to HuhQueue.'}</p>
+            <p className="text-sm text-muted">{setup ? 'First run - protects this app on your laptop.' : 'Log in to HuhbyteAI.'}</p>
           </div>
         </div>
         <div className="space-y-3">
@@ -187,7 +192,7 @@ function CommandPalette({ open, onClose }) {
     const reg = acts.filter((a) => a.method).map((a) => ({ label: a.title, sub: a.id, action: a, k: '' }))
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
     const hits = [...base, ...reg].filter((x) => words.every((w) => (x.label + ' ' + (x.sub || '')).toLowerCase().includes(w))).slice(0, 14)
-    if (q.trim().split(/\s+/).length >= 2) hits.unshift({ label: `Ask HuhQueue: “${q.trim()}”`, ask: true, k: '↵' })
+    if (q.trim().split(/\s+/).length >= 2) hits.unshift({ label: `Ask HuhbyteAI: “${q.trim()}”`, ask: true, k: '↵' })
     return hits
   }, [q, channels, acts])
   if (!open) return null
@@ -215,7 +220,7 @@ function CommandPalette({ open, onClose }) {
               if (e.key === 'Enter') run(i)
               if (e.key === 'Escape') onClose()
             }}
-            placeholder="Search, or tell HuhQueue what to do (“schedule the launch reel Friday 7pm on Instagram”)" className="h-14 flex-1 bg-transparent text-[15px] outline-none" />
+            placeholder="Search, or tell HuhbyteAI what to do (“schedule the launch reel Friday 7pm on Instagram”)" className="h-14 flex-1 bg-transparent text-[15px] outline-none" />
           {busy ? <span className="size-4 animate-spin rounded-full border-2 border-lav-300 border-t-lav-600" data-testid="command-busy" /> : <Kbd>esc</Kbd>}
         </div>
         {panel?.kind === 'form' && <ActionForm action={panel.action} busy={busy} onRun={(inp) => runAction(panel.action, inp)} />}
@@ -243,47 +248,9 @@ function CommandPalette({ open, onClose }) {
               {it.k && <Kbd>{it.k}</Kbd>}
             </li>
           ))}
-          {!items.length && <li className="px-3 py-6 text-center text-sm text-muted">No matches - type a sentence to ask HuhQueue</li>}
+          {!items.length && <li className="px-3 py-6 text-center text-sm text-muted">No matches - type a sentence to ask HuhbyteAI</li>}
         </ul>}
       </motion.div>
-    </div>
-  )
-}
-
-function Notifications() {
-  const [open, setOpen] = useState(false)
-  const [items, setItems] = useState([])
-  const ref = useRef(null)
-  useOutside(ref, () => setOpen(false))
-  const load = () => get('/api/notifications').then(setItems).catch(() => {})
-  useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t) }, [])
-  const unread = items.filter((i) => !i.read).length
-  return (
-    <div className="relative" ref={ref}>
-      <Button variant="ghost" size="icon" aria-label={`Notifications (${unread} unread)`} data-testid="notifications-button" onClick={() => { setOpen(!open); if (!open && unread) post('/api/notifications/read').then(load) }}>
-        <Bell className="size-[18px]" />
-        {unread > 0 && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-rose-500" />}
-      </Button>
-      <AnimatePresence>
-        {open && (
-          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} data-testid="notifications-panel"
-            className="absolute right-0 top-11 z-40 w-96 rounded-2xl border border-lav-200 bg-surface p-2 shadow-pop">
-            <div className="px-3 py-2 text-sm font-semibold">Notifications</div>
-            <ul className="max-h-96 space-y-1 overflow-y-auto">
-              {items.map((n) => (
-                <li key={n.id} className={cx('rounded-xl px-3 py-2 text-[13px] hover:bg-lav-50', !n.read && 'bg-lav-50/60')}>
-                  <a href={n.target_id ? href('/queue', { post: n.target_id }) : n.kind === 'team' ? href('/settings', { section: 'team' }) : href('/home')} className="block" data-testid="notification-item">
-                    <Badge tone={{ error: 'red', success: 'green', warning: 'amber' }[n.level] || 'lav'}>{n.kind}</Badge>
-                    <p className="mt-1 text-ink-2">{n.message}</p>
-                    <time className="text-[11px] text-muted">{new Date(n.at).toLocaleString()}</time>
-                  </a>
-                </li>
-              ))}
-              {!items.length && <li className="px-3 py-6 text-center text-sm text-muted">All quiet.</li>}
-            </ul>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   )
 }
@@ -299,7 +266,7 @@ function UserChip() {
   )
 }
 
-function ChannelRow({ c, route, collapsed }) {
+function ChannelRow({ c, route, collapsed, inbox }) {
   const [open, setOpen] = useState(route.parts[1] === c.id)
   const here = route.parts[1] === c.id
   const n = c.counts?.scheduled || 0
@@ -322,7 +289,7 @@ function ChannelRow({ c, route, collapsed }) {
       <AnimatePresence initial={false}>
         {open && !collapsed && (
           <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="ml-7 overflow-hidden border-l border-white/10 pl-3" data-testid="sidebar-channel-menu">
-            {[['Publish', `#/queue/${c.id}`, n], ['Community', `#/channel/${c.id}?tab=community`], ['Insights', `#/channel/${c.id}?tab=insights`]].map(([l, h, k]) => (
+            {[['Publish', `#/queue/${c.id}`, n], ['Community', `#/channel/${c.id}?tab=community`, inbox?.open || undefined], ['Insights', `#/channel/${c.id}?tab=insights`]].map(([l, h, k]) => (
               <li key={l}><a data-testid="app-a" href={h} className="flex items-center justify-between rounded-lg px-2 py-1.5 text-[13px] text-white/60 hover:bg-white/5 hover:text-white">{l}{k !== undefined && <span className="text-[11px] text-white/40">{k}</span>}</a></li>
             ))}
           </motion.ul>
@@ -332,15 +299,32 @@ function ChannelRow({ c, route, collapsed }) {
   )
 }
 
+// Community inbox counts for the sidebar (unanswered per channel); refreshed every 2 minutes and after changes
+function useInboxCounts() {
+  const [counts, setCounts] = useState(null)
+  useEffect(() => {
+    let ac = new AbortController()
+    const load = () => { ac.abort(); ac = new AbortController(); get('/api/inbox/counts', { signal: ac.signal }).then(setCounts).catch(() => {}) }
+    load()
+    const t = setInterval(load, 120000)
+    window.addEventListener('huhq:refresh', load)
+    return () => { ac.abort(); clearInterval(t); window.removeEventListener('huhq:refresh', load) }
+  }, [])
+  return counts
+}
+
+const NARROW = () => window.matchMedia('(max-width: 767px)')
+
 function Sidebar({ route, collapsed, setCollapsed }) {
   const { channels } = useStore()
+  const inbox = useInboxCounts()
   const theme = useTheme()
   const active = (p) => route.path === p || route.path.startsWith(p + '/')
-  const main = NAV.filter(([p]) => p !== '/settings')
+  const main = NAV.filter(([p]) => p !== '/settings' && p !== '/docs')
   return (
     <aside className={cx('flex shrink-0 flex-col bg-night text-white transition-[width] duration-200', collapsed ? 'w-[76px]' : 'w-[264px]')} aria-label="Main navigation" data-testid="sidebar">
       <div className={cx('flex h-16 items-center', collapsed ? 'justify-center' : 'justify-between px-5')}>
-        {!collapsed && <a href="#/home" aria-label="HuhQueue home"><img src="/static/logo.png" alt="HuhByte AI" className="h-7 w-auto" /></a>}
+        {!collapsed && <a href="#/home" aria-label="HuhbyteAI home"><img src="/static/logo.png" alt="HuhbyteAI" className="h-7 w-auto" /></a>}
         <button onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Open sidebar' : 'Close sidebar'} data-testid="sidebar-collapse"
           className="cursor-pointer rounded-lg p-1.5 text-white/40 hover:bg-white/10 hover:text-white">{collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}</button>
       </div>
@@ -357,6 +341,7 @@ function Sidebar({ route, collapsed, setCollapsed }) {
             {active(p) && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-xl bg-white/10" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
             {active(p) && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[#c9acfa]" />}
             <I className={cx('relative', sub ? 'size-4' : 'size-[18px]')} />{!collapsed && <span className="relative">{l}</span>}
+            {p === '/community' && inbox?.open > 0 && !collapsed && <span className="relative ml-auto rounded-full bg-[#c9acfa] px-1.5 text-[10px] font-semibold text-[#141020] tabular-nums" data-testid="nav-community-count" aria-label={`${inbox.open} unanswered`}>{inbox.open}</span>}
           </a>
         ))}
       </nav>
@@ -365,7 +350,7 @@ function Sidebar({ route, collapsed, setCollapsed }) {
         <a href="#/channels" className="rounded-md p-1 hover:bg-white/10" aria-label="Connect channel" data-testid="sidebar-connect"><Plus className="size-3.5" /></a>
       </div>
       <ul className="scroll-thin mt-2 flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
-        {channels.map((c) => <ChannelRow key={c.id} c={c} route={route} collapsed={collapsed} />)}
+        {channels.map((c) => <ChannelRow key={c.id} c={c} route={route} collapsed={collapsed} inbox={inbox?.by_channel?.[c.id]} />)}
         {!collapsed && <li>
           <a data-testid="app-connect-channel" href="#/channels" className="mt-1 flex items-center gap-3 rounded-xl border border-dashed border-white/15 px-3 py-2 text-sm text-white/60 hover:border-white/30 hover:text-white">
             <PlugZap className="size-4" />Connect channel
@@ -373,6 +358,10 @@ function Sidebar({ route, collapsed, setCollapsed }) {
         </li>}
       </ul>
       <div className={cx('space-y-0.5 border-t border-white/10 p-3')}>
+        <a href="#/docs" data-testid="nav-docs" aria-current={active('/docs') ? 'page' : undefined} title={collapsed ? 'Docs' : undefined}
+          className={cx('flex items-center gap-3 rounded-xl py-2 text-sm', collapsed ? 'justify-center px-2' : 'px-3', active('/docs') ? 'bg-white/10 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white')}>
+          <BookOpen className="size-[18px]" />{!collapsed && 'Docs'}
+        </a>
         <a href="#/settings" data-testid="nav-settings" aria-current={active('/settings') ? 'page' : undefined} title={collapsed ? 'Settings' : undefined}
           className={cx('flex items-center gap-3 rounded-xl py-2 text-sm', collapsed ? 'justify-center px-2' : 'px-3', active('/settings') ? 'bg-white/10 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white')}>
           <Settings className="size-[18px]" />{!collapsed && 'Settings'}
@@ -391,14 +380,23 @@ function Shell() {
   const { ready } = useStore()
   const theme = useTheme()
   const [palette, setPalette] = useState(false)
-  const [collapsed, setCollapsedState] = useState(localStorage.getItem('huhq-rail') === 'min')
+  // Phones get the 76 px rail: the 264 px sidebar left 126 px at 390 px, so the header pushed every screen 62 px
+  // sideways. Crossing back to a wide window restores the saved choice.
+  const [collapsed, setCollapsedState] = useState(() => localStorage.getItem('huhq-rail') === 'min' || NARROW().matches)
   const setCollapsed = (v) => { localStorage.setItem('huhq-rail', v ? 'min' : ''); setCollapsedState(v) }
+  useEffect(() => {
+    const mq = NARROW()
+    const on = (e) => setCollapsedState(e.matches || localStorage.getItem('huhq-rail') === 'min')
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
   useEffect(() => {
     let g = false
     const keys = (e) => {
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette((x) => !x); return }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+      if (document.querySelector('[role=dialog][aria-modal=true]')) return   // the composer / a dialog has its own keys
       const r = parseHash()
       if (g) {
         g = false
@@ -419,23 +417,25 @@ function Shell() {
   const [first] = route.parts
   const page = {
     home: <Home />, ideas: <Ideas />, queue: <Queue />, calendar: <CalendarPage />, community: <Community />,
-    insights: <Insights />, settings: <SettingsPage />, library: <Library />, contacts: <Contacts />, growth: <Growth />, channels: <Channels />, channel: <ChannelDetail />, connect: <Channels />,
+    insights: <Insights />, settings: <SettingsPage />, library: <Library />, contacts: <Contacts />, growth: <Growth />, docs: <Docs />, channels: <Channels />, channel: <ChannelDetail />, connect: <Channels />,
   }[first || 'home'] || <Home />
   return (
     <div className="flex h-full">
       <Sidebar route={route} collapsed={collapsed} setCollapsed={setCollapsed} />
       <div className="flex min-w-0 flex-1 flex-col">
         <AgentsBanner />
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-lav-200/70 bg-surface/70 px-6 backdrop-blur">
+        {/* no backdrop-filter here: it makes the header the containing block of the fixed notification panel (102 px wide at 390) */}
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b border-lav-200/70 bg-surface px-3 sm:gap-3 sm:px-6">
+          {/* at phone widths the search is an icon button, so the bell, account and sign-out never push the page sideways */}
           <button onClick={() => setPalette(true)} data-testid="open-command-palette" aria-label="Open command palette"
-            className="flex h-10 w-full max-w-md cursor-pointer items-center gap-2 rounded-xl border border-lav-200 bg-lav-50 px-3 text-sm text-muted transition hover:border-lav-400">
-            <Search className="size-4" />Search or run a command… <span className="ml-auto flex gap-1"><Kbd><Command className="inline size-2.5" /></Kbd><Kbd>K</Kbd></span>
+            className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-lav-200 bg-lav-50 px-3 text-sm text-muted transition hover:border-lav-400 sm:w-full sm:max-w-md sm:shrink">
+            <Search className="size-4" /><span className="hidden sm:inline">Search or run a command…</span> <span className="ml-auto hidden gap-1 sm:flex"><Kbd><Command className="inline size-2.5" /></Kbd><Kbd>K</Kbd></span>
           </button>
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex min-w-0 items-center gap-0.5 sm:gap-1">
             <Button variant="ghost" size="icon" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} data-testid="theme-toggle" onClick={toggleTheme}>
               {theme === 'dark' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
             </Button>
-            <Notifications />
+            <NotificationCenter />
             <UserChip />
             <Button variant="ghost" size="icon" aria-label="Log out" data-testid="logout" onClick={logout}><LogOut className="size-[18px]" /></Button>
           </div>
@@ -490,7 +490,9 @@ export default function App() {
     check()
     const out = () => setAuth(false)
     window.addEventListener('huhq:logout', out)
-    return () => window.removeEventListener('huhq:logout', out)
+    const offOut = onBroadcast('logout', out)
+    const offIn = onBroadcast('login', () => check())
+    return () => { window.removeEventListener('huhq:logout', out); offOut(); offIn() }
   }, [])
   const route = useRoute()
   if (auth === null) return null
@@ -498,7 +500,7 @@ export default function App() {
   return (
     <ToastProvider>
       {invite ? <InviteAccept token={route.parts[1]} onDone={() => window.location.reload()} />
-        : auth ? <StoreProvider><Shell /></StoreProvider> : <Login onDone={() => setAuth(true)} />}
+        : auth ? <StoreProvider><Shell /></StoreProvider> : <Login onDone={() => { broadcast('login'); setAuth(true) }} />}
       <AskHost />
     </ToastProvider>
   )

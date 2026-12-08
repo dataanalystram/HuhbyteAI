@@ -110,6 +110,11 @@ class Worker:
                 stats["followers"] = analytics.run_due(self.core, now)
             except Exception:
                 log.exception("follower snapshot failed")
+            try:   # library trash: bulk deletes are undoable for a few minutes, then the files go
+                from .services.media_trash import purge_due
+                stats["media_purged"] = purge_due(self.core, now)
+            except Exception:
+                log.exception("media trash purge failed")
             try:   # outgoing webhooks (Zapier / Make / n8n)
                 from .services import webhooks
                 stats["webhooks"] = webhooks.deliver_due(self.core, now)
@@ -221,8 +226,8 @@ class Worker:
                 if t.schedule_mode == "queue":
                     reflow.setdefault(ch.id, (ch, []))[1].append(t)
                     continue
-                t.status, t.last_error = "needs_action", "Missed its scheduled time while HuhQueue was offline"
-                record(self.core, s, f"Missed: was due {t.scheduled_at:%d %b %H:%M} UTC while HuhQueue was offline - "
+                t.status, t.last_error = "needs_action", "Missed its scheduled time while HuhbyteAI was offline"
+                record(self.core, s, f"Missed: was due {t.scheduled_at:%d %b %H:%M} UTC while HuhbyteAI was offline - "
                                      "reschedule or publish it now.", level="warning", kind="missed", target_id=t.id,
                        channel_id=ch.id, notify=True)
                 n += 1
@@ -231,12 +236,12 @@ class Worker:
                 for t in missed:
                     n += 1
                     if t.scheduled_at:
-                        record(self.core, s, f"Missed its slot while HuhQueue was offline - moved to the next free slot "
+                        record(self.core, s, f"Missed its slot while HuhbyteAI was offline - moved to the next free slot "
                                              f"({t.scheduled_at:%d %b %H:%M} UTC)", level="warning", kind="missed",
                                target_id=t.id, channel_id=ch.id)
                     else:
                         t.status, t.last_error = "needs_action", "Missed its slot and the queue has no free slot"
-                        record(self.core, s, "Missed its slot while HuhQueue was offline and the queue has no free "
+                        record(self.core, s, "Missed its slot while HuhbyteAI was offline and the queue has no free "
                                              "slot - reschedule it.", level="warning", kind="missed", target_id=t.id,
                                channel_id=ch.id, notify=True)
         return n
@@ -348,7 +353,7 @@ class Worker:
             # "Notify me": hand over to the human at the scheduled time
             if not polling and (t.options or {}).get("posting_method") == "notify":
                 t.status = "needs_action"
-                record(core, s, f"Time to post on {ch.provider} ({ch.username}) - open HuhQueue, copy the caption and "
+                record(core, s, f"Time to post on {ch.provider} ({ch.username}) - open HuhbyteAI, copy the caption and "
                                 f"download the media.", level="warning", kind="notify", target_id=t.id,
                        channel_id=ch.id, notify=True)
                 return t.status

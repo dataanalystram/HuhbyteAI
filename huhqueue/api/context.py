@@ -50,6 +50,10 @@ PAGES: dict[str, dict] = {
     "channel": {"title": "Channel", "shows": "One channel: Community, Insights, Sent / History, Posting schedule and "
                 "Settings tabs (tab=publish opens the channel's Publish view at /queue/<channel_id>).", "ui": ("Channel", "Channel page", "PostCard", "Composer"),
                 "query": {"tab": "publish|community|insights|settings", "ptab": "queue|drafts|approvals|sent"}},
+    "docs": {"title": "Docs", "shows": "The user guides: getting started, connecting every network, composer, link in bio, teams, "
+             "REST API, MCP, CLI, self-hosting and FAQ. Searchable; /docs/<page> opens a guide, ?s=<heading> scrolls to a section. "
+             "Agents can read the same guides as markdown at /docs/<page>.md.", "ui": ("Docs",),
+             "query": {"s": "heading anchor to scroll to", "q": "search words"}},
     "settings": {"title": "Settings", "shows": "Preferences, posting defaults, team, API tokens, app keys, AI, audit log.",
                  "ui": ("Settings",), "query": {"section": "general|team|api|keys|ai|audit|library"}},
 }
@@ -84,7 +88,7 @@ def page_actions(key: str) -> list[dict]:
 
 def catalog() -> dict:
     """Static description of every page (safe to embed before login)."""
-    return {"app": "HuhQueue", "kind": "agent-context", "version": 1,
+    return {"app": "HuhbyteAI", "kind": "agent-context", "version": 1,
             "how": "GET /api/context?page=<hash route, e.g. /queue?tab=drafts or /channel/<id>> for the live IDs; "
                    "run actions with their REST route or POST /api/actions/<id>:run (dry_run=true previews public/destructive "
                    "actions and returns a confirm_token). MCP tools have the same names with '.' -> '_'.",
@@ -125,7 +129,7 @@ def _ids(core, key: str, parts: list[str], query: dict) -> dict:
                             for i in s.scalars(select(Idea).order_by(Idea.position).limit(100))]
         elif key == "library":
             out["media"] = [{"id": m.id, "filename": m.filename, "kind": m.kind}
-                            for m in s.scalars(select(Media).order_by(Media.created_at.desc()).limit(100))]
+                            for m in s.scalars(select(Media).where(Media.deleted_at.is_(None)).order_by(Media.created_at.desc()).limit(100))]
         elif key == "community":
             out["comments"] = [{"id": c.id, "channel_id": c.channel_id, "author": c.author, "text": (c.text or "")[:80],
                                 "status": c.status, "kind": c.kind}

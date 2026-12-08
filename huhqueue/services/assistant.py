@@ -265,9 +265,9 @@ def llm_plan(core, text: str, context: dict | None = None, transport=None) -> di
            for a in reg.catalog(agent=True)]
     with core.db.session() as s:
         media = [{"id": m.id, "name": m.filename, "title": getattr(m, "title", "") or "", "kind": m.kind}
-                 for m in s.scalars(select(Media).order_by(Media.created_at.desc()).limit(40))]
+                 for m in s.scalars(select(Media).where(Media.deleted_at.is_(None)).order_by(Media.created_at.desc()).limit(40))]
     now = datetime.now(ZoneInfo(_tz(core)))
-    system = ("You turn one instruction for HuhQueue (a social media scheduler) into exactly ONE action call. "
+    system = ("You turn one instruction for HuhbyteAI (a social media scheduler) into exactly ONE action call. "
               "Answer with JSON only: {\"action\": \"<id>\", \"input\": {...}, \"reply\": \"<one short sentence>\"}. "
               "Use only these actions and parameters:\n" + json.dumps(cat, separators=(",", ":")) +
               "\nChannels: " + json.dumps(_channels(core)) + "\nRecent media: " + json.dumps(media) +
@@ -385,7 +385,7 @@ def _find_media(core, phrase: str, kind_hint: str | None) -> list[dict]:
         return []
     with core.db.session() as s:
         hits = []
-        for m in s.scalars(select(Media).order_by(Media.created_at.desc()).limit(1000)):
+        for m in s.scalars(select(Media).where(Media.deleted_at.is_(None)).order_by(Media.created_at.desc()).limit(1000)):
             if getattr(m, "deleted_at", None):
                 continue
             hay = f"{m.filename} {getattr(m, 'title', '') or ''} {' '.join(getattr(m, 'tags', None) or [])}".lower()

@@ -10,6 +10,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
 from .. import actions as reg
+from . import inputs
 from ..actions import B, I, O, S, SA, Action
 from ..services import growth as g
 from .bio_api import add_bio_routes, add_public_bio_routes   # also registers the bio.* actions
@@ -64,6 +65,7 @@ def add_growth_routes(app: FastAPI, core) -> None:
 
     @app.post("/api/utm/preview", tags=["utm"])
     def utm_preview(payload: dict = Body(...)):
+        inputs.text(payload, "url"), inputs.text(payload, "caption")
         return g.utm_preview(core, payload)
 
     # ---------------------------------------------------------------- short links
@@ -73,6 +75,8 @@ def add_growth_routes(app: FastAPI, core) -> None:
 
     @app.post("/api/links", tags=["links"])
     def link_create(request: Request, payload: dict = Body(...)):
+        for k in ("url", "title", "campaign"):
+            inputs.text(payload, k)
         return g.create_link(core, payload, request)
 
     @app.get("/api/links/{lid}", tags=["links"])
@@ -122,7 +126,7 @@ def add_growth_routes(app: FastAPI, core) -> None:
     @app.post("/api/rss/check", tags=["automations"])
     def rss_check(payload: dict = Body(...)):
         """Fetch a feed and show its newest items (before saving an RSS rule)."""
-        url = (payload.get("url") or "").strip()
+        url = inputs.text(payload, "url").strip()
         if not url.startswith(("http://", "https://")):
             raise g.GrowthError("Feed URL must start with http:// or https://")
         feed = g.fetch_feed(core, url)

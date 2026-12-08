@@ -106,3 +106,15 @@ def api(page, method, path, body=None):
         return r.json() }""", [method, path, body])
 
 
+
+
+def close_composer(page):
+    """Close the composer; when it has unsaved changes it asks first (composer v2) - confirm the discard."""
+    T(page, "composer-close").click()
+    try:
+        T(page, "ask").wait_for(timeout=700)
+        T(page, "ask-ok").click()
+        T(page, "ask").wait_for(state="hidden")
+    except Exception:
+        pass
+    T(page, "composer").wait_for(state="hidden")

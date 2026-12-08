@@ -82,7 +82,7 @@ function ImportDialog({ open, onClose, onDone }) {
     <Dialog open={open} onClose={onClose} title="Import a bio page" testid="bio-import"
       footer={<><Button variant="ghost" onClick={onClose} data-testid="bio-import-cancel">Cancel</Button><Button variant="primary" onClick={run} disabled={!text.trim()} data-testid="bio-import-submit">Import</Button></>}>
       <div className="space-y-3">
-        <p className="text-sm text-muted">Paste a page exported from HuhQueue (Export JSON), or pick the file. It is created as an unpublished draft with fresh click tracking.</p>
+        <p className="text-sm text-muted">Paste a page exported from HuhbyteAI (Export JSON), or pick the file. It is created as an unpublished draft with fresh click tracking.</p>
         <input ref={file} type="file" accept="application/json,.json" className="hidden" aria-label="JSON file" data-testid="bio-import-file"
           onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()) }} />
         <Button size="sm" onClick={() => file.current?.click()} data-testid="bio-import-pick"><FileJson className="size-3.5" />Choose file</Button>

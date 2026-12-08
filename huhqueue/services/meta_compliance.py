@@ -79,7 +79,7 @@ def deauthorize(core, signed_request: str) -> dict:
             ch.access_token_enc = ch.refresh_token_enc = None
             ch.token_expires_at = ch.refresh_expires_at = None
             ch.status, ch.status_detail = "disconnected", "App removed in Instagram settings (Meta deauthorize callback)."
-            record(core, s, f"@{ch.username} removed HuhQueue in Instagram - tokens deleted", level="warning",
+            record(core, s, f"@{ch.username} removed HuhbyteAI in Instagram - tokens deleted", level="warning",
                    kind="reconnect", channel_id=ch.id, notify=True)
             n += 1
     return {"ok": True, "channels": n}

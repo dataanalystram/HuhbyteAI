@@ -1,6 +1,6 @@
 """The connector plugin contract.
 
-A connector teaches HuhQueue how to talk to one network. To add a network
+A connector teaches HuhbyteAI how to talk to one network. To add a network
 (Facebook, YouTube, X, LinkedIn, ...) subclass :class:`Connector`, implement the
 methods below and register it, either in ``BUILTIN_CONNECTORS`` or from your
 own package through the ``huhqueue.connectors`` entry-point group (see
@@ -22,6 +22,16 @@ import httpx
 
 
 # --------------------------------------------------------------------------- errors
+SAFE_EXT_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
+
+
+def safe_ext_id(ext: str) -> str:
+    """Network ids go into URL paths: refuse anything that is not a plain id (no '/', '?', '..')."""
+    if not isinstance(ext, str) or not SAFE_EXT_ID.match(ext) or ".." in ext:
+        raise PermanentError("Not a valid network comment id")
+    return ext
+
+
 class ConnectorError(Exception):
     retryable = False
 
@@ -147,7 +157,7 @@ class PublishContext:
     media: list[MediaItem]
     options: dict
     state: dict  # provider_state, persisted between publish() and poll() (and across retries)
-    recent_publishes: int | None = None  # posts HuhQueue published on this channel in the last 24h (rolling)
+    recent_publishes: int | None = None  # posts HuhbyteAI published on this channel in the last 24h (rolling)
     attachments: dict = field(default_factory=dict)  # extra files named by options "<key>_media_id" (e.g. YouTube thumbnail)
     on_checkpoint: Any = None  # set by the worker: saves `state` to the database right away
 
@@ -416,7 +426,7 @@ class Connector(ABC):
         return None
 
     def list_media(self, auth: ChannelAuth, limit: int = 24, after: str = "") -> dict:
-        """Past posts already on the network (also ones not made with HuhQueue), newest first:
+        """Past posts already on the network (also ones not made with HuhbyteAI), newest first:
         {"items": [{external_id, caption, media_type, product_type, media_url, thumbnail_url, permalink,
                     timestamp (ISO str), like_count, comments_count}], "next": cursor or ""}"""
         return {"items": [], "next": ""}
@@ -458,6 +468,19 @@ class Connector(ABC):
 
     def post_comment(self, auth: ChannelAuth, media_external_id: str, text: str) -> str:
         raise PermanentError(f"{self.name} has no public API for posting comments")
+
+    # ---- moderation (inbox v2). `moderation` says what the official API allows; the inbox never calls a method whose
+    # flag is False and tells the user instead (services/inbox.moderation_for).
+    moderation: dict = {}
+
+    def hide_comment(self, auth: ChannelAuth, comment_external_id: str, hidden: bool = True) -> None:
+        raise PermanentError(f"{self.name} has no public API for hiding comments")
+
+    def delete_comment(self, auth: ChannelAuth, comment_external_id: str) -> None:
+        raise PermanentError(f"{self.name} has no public API for deleting comments")
+
+    def spam_comment(self, auth: ChannelAuth, comment_external_id: str) -> None:
+        raise PermanentError(f"{self.name} has no public API for reporting spam")
 
     def describe(self) -> dict:
         return {

@@ -1,4 +1,4 @@
-# HuhQueue: one-command local setup. Needs Python 3.10+ (Node only for `make web`, Docker only for `make docker`).
+# HuhbyteAI: one-command local setup. Needs Python 3.10+ (Node only for `make web`, Docker only for `make docker`).
 #   make run      first run creates .venv, installs, copies .env.example -> .env, starts http://localhost:8787
 #   make demo     same, with the fake "Demo" network and sample posts (no real accounts needed)
 #   make docker   docker compose up -d --build
@@ -37,7 +37,7 @@ web:
 
 docker: .env
 	docker compose up -d --build
-	@echo "HuhQueue is starting on http://localhost:8787 (logs: make docker-logs)"
+	@echo "HuhbyteAI is starting on http://localhost:8787 (logs: make docker-logs)"
 
 docker-logs:
 	docker compose logs -f

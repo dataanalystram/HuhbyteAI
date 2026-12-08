@@ -833,14 +833,17 @@ def parse_feed(xml_text: str) -> dict:
 
 
 def fetch_feed(core, url: str) -> dict:
-    import httpx
+    """GET a feed someone typed in. Through netguard (public addresses only, pinned IP, re-vetted redirects, no proxy,
+    5 MB cap): any editor can add an RSS automation or test a feed URL, so it must never reach the LAN or metadata."""
+    from .. import netguard
     try:
-        r = core.http.get(url, headers={"User-Agent": "HuhQueue RSS (+https://github.com/dataanalystram/HuhbyteAI)"})
-    except httpx.HTTPError as e:
+        r = netguard.fetch(url, max_bytes=5_000_000, truncate=False, timeout=15,
+                           accept="application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.5")
+    except netguard.FetchError as e:
         raise GrowthError(f"Could not fetch the feed: {e}") from e
-    if r.status_code >= 400:
-        raise GrowthError(f"Could not fetch the feed: HTTP {r.status_code}")
-    return parse_feed(r.text)
+    if r.status >= 400:
+        raise GrowthError(f"Could not fetch the feed: HTTP {r.status}")
+    return parse_feed(r.text())
 
 
 def render_template(tpl: str, item: dict, feed_title: str) -> str:

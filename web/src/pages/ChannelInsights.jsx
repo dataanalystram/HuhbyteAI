@@ -109,7 +109,7 @@ export function InsightsTab({ ch, connector }) {
             </div>
           )}
           <Card className="overflow-x-auto p-0" data-testid="channel-insights-posts">
-            {!d.posts.this.length ? <p className="p-5 text-sm text-muted">No posts sent from HuhQueue in this period.</p> : (
+            {!d.posts.this.length ? <p className="p-5 text-sm text-muted">No posts sent from HuhbyteAI in this period.</p> : (
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted"><tr><th className="p-3">Post</th><th>Format</th><th>Views</th><th>Reactions</th><th>Comments</th><th>Eng. rate</th><th /></tr></thead>
                 <tbody>

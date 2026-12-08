@@ -7,7 +7,7 @@ import re
 import httpx
 
 from ..conftest import make_image
-from .conftest import PASSWORD, T, api, goto, toast
+from .conftest import PASSWORD, T, api, goto, toast, close_composer
 
 # ------------------------------------------------------------------ the test, in order
 def test_01_first_run_creates_password_and_logs_in(page, server):
@@ -117,7 +117,7 @@ def test_04_composer_every_control(page, server, tmp_path):
     T(page, "composer-caption").fill("x" * 600)
     T(page, "composer-issues").wait_for()
     assert T(page, "composer-submit").is_disabled()
-    T(page, "composer-close").click()
+    close_composer(page)
     # keyboard: C opens, Escape closes, ⌘S saves draft
     page.keyboard.press("c")
     T(page, "composer").wait_for()

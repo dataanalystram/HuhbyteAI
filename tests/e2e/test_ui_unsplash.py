@@ -2,6 +2,7 @@
 import io
 
 import httpx
+import pytest
 from PIL import Image
 
 from .conftest import PASSWORD, T, api, goto, toast
@@ -30,6 +31,19 @@ def handler(request):
     if "images.unsplash.com" in u:
         return httpx.Response(200, content=_jpeg(), headers={"content-type": "image/jpeg"})
     return httpx.Response(404)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _netguard_through_the_mock():
+    """The photo download and the download ping go through netguard (its own pinned client, not core.http): point
+    its DNS at a public address and its client at the same mock, and put both back after this module."""
+    from huhqueue import netguard
+    saved = netguard.RESOLVER, netguard._client
+    netguard.RESOLVER = lambda host, port: ["93.184.215.14"]
+    netguard._client = lambda ip, timeout: httpx.Client(transport=httpx.MockTransport(handler), trust_env=False,
+                                                        follow_redirects=False, timeout=timeout)
+    yield
+    netguard.RESOLVER, netguard._client = saved
 
 
 def test_00_login(page, server):

@@ -160,7 +160,7 @@ export function SettingsTab({ ch, setCh, net }) {
         <div><div className="font-medium">Queue actions</div><p className="text-sm text-muted">Tidy up @{ch.username}'s queue.</p></div>
         <div className="flex flex-wrap gap-2">
           <ConfirmButton size="sm" variant="soft" danger={false} testid="queue-shuffle" title="Shuffle the queue?" confirmLabel="Shuffle" body="Queued posts swap places randomly; the posting times stay the same." onConfirm={qa('shuffle', 'Shuffled')}><Shuffle className="size-3.5" />Shuffle</ConfirmButton>
-          <ConfirmButton size="sm" variant="outline" testid="queue-clean-failed" title="Remove failed posts?" confirmLabel="Remove" body="Deletes every failed post on this channel from HuhQueue." onConfirm={qa('clean-failed', 'Removed')}>Clean failed</ConfirmButton>
+          <ConfirmButton size="sm" variant="outline" testid="queue-clean-failed" title="Remove failed posts?" confirmLabel="Remove" body="Deletes every failed post on this channel from HuhbyteAI." onConfirm={qa('clean-failed', 'Removed')}>Clean failed</ConfirmButton>
           <ConfirmButton size="sm" variant="outline" testid="queue-delete-drafts" title="Delete all drafts?" confirmLabel="Delete drafts" body="Deletes every draft on this channel. This can't be undone." onConfirm={qa('delete-drafts', 'Deleted')}>Delete drafts</ConfirmButton>
           <ConfirmButton size="sm" variant="danger-ghost" testid="queue-empty" title="Empty the queue?" confirmLabel="Empty queue" body="Deletes every scheduled post on this channel. This can't be undone." onConfirm={qa('empty', 'Emptied')}><Trash2 className="size-3.5" />Empty queue</ConfirmButton>
         </div>
@@ -170,9 +170,9 @@ export function SettingsTab({ ch, setCh, net }) {
         <Button variant="outline" onClick={async () => { try { setCh(await post(`/api/channels/${ch.id}/refresh-token`)); toast('Token refreshed') } catch (e) { toast(e.message, 'err') } }} data-testid="channel-refresh-token"><KeyRound className="size-4" />Refresh now</Button>
       </div>
       <div className={row}>
-        <div><div className="font-medium text-rose-700">Disconnect</div><p className="text-sm text-muted">Revokes access and deletes this channel’s posts, slots and comments from HuhQueue (not from {net}).</p></div>
+        <div><div className="font-medium text-rose-700">Disconnect</div><p className="text-sm text-muted">Revokes access and deletes this channel’s posts, slots and comments from HuhbyteAI (not from {net}).</p></div>
         <ConfirmButton variant="danger" testid="channel-disconnect" title={`Disconnect @${ch.username}?`} confirmLabel="Disconnect"
-          body={`Revokes access and deletes this channel’s posts, slots and comments from HuhQueue (not from ${net}).`}
+          body={`Revokes access and deletes this channel’s posts, slots and comments from HuhbyteAI (not from ${net}).`}
           onConfirm={async () => { await del(`/api/channels/${ch.id}`); await reload(); toast('Disconnected'); go('/channels') }}><Trash2 className="size-4" />Disconnect</ConfirmButton>
       </div>
     </Card>

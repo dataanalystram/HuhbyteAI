@@ -1,4 +1,4 @@
-"""HuhQueue as an MCP server (Model Context Protocol, stdio transport, JSON-RPC 2.0).
+"""HuhbyteAI as an MCP server (Model Context Protocol, stdio transport, JSON-RPC 2.0).
 
     huhqueue mcp            # reads HUHQ_URL + HUHQ_API_TOKEN
 
@@ -76,7 +76,7 @@ TOOLS: list[dict] = [
     {"name": "list_comments", "description": "Community inbox: comments from Instagram / YouTube. status=open|replied|resolved.",
      "inputSchema": {"type": "object", "properties": {"status": {"type": "string"}, "channel_id": {"type": "string"},
                                                       "sync": {"type": "boolean", "description": "pull fresh comments first"}}}},
-    {"name": "reply_comment", "description": "Reply to a comment by its HuhQueue comment id.",
+    {"name": "reply_comment", "description": "Reply to a comment by its HuhbyteAI comment id.",
      "inputSchema": {"type": "object", "properties": {"comment_id": {"type": "string"}, "text": {"type": "string"}},
                      "required": ["comment_id", "text"]}},
 ]
@@ -274,10 +274,11 @@ class McpServer:
             if method == "initialize":
                 result = {"protocolVersion": params.get("protocolVersion") or PROTOCOL,
                           "capabilities": {"tools": {"listChanged": False}},
-                          "serverInfo": {"name": "huhqueue", "version": __version__},
-                          "instructions": "HuhByte social scheduler. Use list_channels first; schedule_post respects posting "
+                          "serverInfo": {"name": "huhqueue", "title": "HuhbyteAI", "version": __version__},
+                          "instructions": "HuhbyteAI social scheduler. Use list_channels first; schedule_post respects posting "
                                           "slots, daily limits and (if configured) human approval. Public actions (publish, "
-                                          "schedule, reply) first return status=needs_confirmation with a preview and a "
+                                          "schedule, reply) and destructive ones (delete, disconnect, empty a queue) first "
+                                          "return status=needs_confirmation with a preview and a "
                                           "confirm_token: show the preview to a human, and only after they agree call the "
                                           "same tool again with the same arguments plus confirm_token. If calls fail with "
                                           "HTTP 423, a human paused all agents (kill switch): stop and tell them."}

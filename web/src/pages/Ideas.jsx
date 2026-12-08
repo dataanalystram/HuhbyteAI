@@ -3,7 +3,7 @@ import { LayoutGrid, Columns3, Plus, Send, Trash2, Lightbulb, Sparkles } from 'l
 import { GenerateIdeasDialog } from '../components/AiTools'
 import { useEffect, useState } from 'react'
 import { del, get, patch, post, put } from '../api'
-import { setQuery, useRoute } from '../router'
+import { setQuery, setTab, useRoute } from '../router'
 import { useStore } from '../store'
 import { Badge, Button, Dialog, Empty, Field, Input, Select, Tabs, Textarea, useToast, promptAsync } from '../ui'
 
@@ -63,7 +63,7 @@ export default function Ideas() {
         <div><h1 className="text-2xl font-semibold tracking-tight">Create</h1><p className="text-sm text-muted">Capture ideas, move them across the board, turn them into posts.</p></div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Select value={query.tag || ''} onChange={(e) => setQuery({ tag: e.target.value })} options={[['', 'All tags'], ...(library.tags || []).map((t) => [t.id, t.name])]} data-testid="ideas-tag-filter" aria-label="Tag filter" />
-          <Tabs testid="ideas-view" value={view} onChange={(v) => setQuery({ view: v })} items={[['board', <span key="b" className="flex items-center gap-1"><Columns3 className="size-3.5" />Board</span>], ['gallery', <span key="g" className="flex items-center gap-1"><LayoutGrid className="size-3.5" />Gallery</span>]]} />
+          <Tabs testid="ideas-view" label="Ideas view" value={view} onChange={(v) => setTab({ view: v })} items={[['board', <span key="b" className="flex items-center gap-1"><Columns3 className="size-3.5" />Board</span>], ['gallery', <span key="g" className="flex items-center gap-1"><LayoutGrid className="size-3.5" />Gallery</span>]]} />
           <Button onClick={() => setGen(true)} data-testid="ideas-generate"><Sparkles className="size-4 text-lav-600" />Generate ideas</Button>
           <Button variant="primary" onClick={() => setEdit({ title: '', body: '', column: 'unassigned', tags: [] })} data-testid="idea-new"><Plus className="size-4" />New idea</Button>
         </div>

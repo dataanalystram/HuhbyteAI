@@ -215,6 +215,39 @@ def test_link_preview_reads_og_tags_and_uploads_thumbnail(li):
 
 
 @respx.mock
+def test_link_preview_never_fetches_internal_targets(li, monkeypatch):
+    """read_preview used http.get(follow_redirects=True) on the post's link and its og:image: a redirect or an
+    og:image pointing at the metadata service or the LAN was fetched (SSRF) and the bytes uploaded to LinkedIn."""
+    from huhqueue import netguard
+    monkeypatch.setattr(netguard, "RESOLVER", lambda h, p: {"meta.example": ["169.254.169.254"], "lan.example": ["10.0.0.9"]}.get(h, ["93.184.215.14"]))
+    respx.get("https://ex.com/post").respond(302, headers={"location": "https://meta.example/latest/meta-data/"})
+    meta = respx.get("https://meta.example/latest/meta-data/").respond(200, html='<meta property="og:title" content="leak">')
+    route = respx.post(f"{REST}/posts").respond(201, headers={"x-restli-id": URN})
+    li.publish(ctx("read this https://ex.com/post"))
+    art = json.loads(route.calls[0].request.content)["content"]["article"]
+    assert not meta.called and art["title"] != "leak" and "thumbnail" not in art
+    # an og:image on the LAN is refused too, and the post goes out without it
+    respx.get("https://ex.com/p2").respond(200, html='<meta property="og:title" content="T"><meta property="og:image" content="https://lan.example/a.jpg">')
+    img = respx.get("https://lan.example/a.jpg").respond(200, content=b"jpg", headers={"content-type": "image/jpeg"})
+    c2 = ctx("read https://ex.com/p2")
+    li.publish(c2)
+    assert not img.called and "thumbnail" not in json.loads(route.calls[-1].request.content)["content"]["article"]
+
+
+@respx.mock
+def test_link_preview_image_is_size_capped(li):
+    from huhqueue import netguard
+    respx.get("https://ex.com/big").respond(200, html='<meta property="og:title" content="T"><meta property="og:image" content="https://ex.com/huge.jpg">')
+    respx.get("https://ex.com/huge.jpg").respond(200, content=b"x" * 5_000_001, headers={"content-type": "image/jpeg"})
+    route = respx.post(f"{REST}/posts").respond(201, headers={"x-restli-id": URN})
+    c = ctx("read https://ex.com/big")
+    li.publish(c)
+    assert "thumbnail" not in json.loads(route.calls[0].request.content)["content"]["article"]
+    assert any("preview image" in w for w in c.state["warnings"])
+    assert netguard   # guard module in use
+
+
+@respx.mock
 def test_first_comment_once_even_on_retry(li):
     respx.post(f"{REST}/posts").respond(201, headers={"x-restli-id": URN})
     com = respx.post(f"{REST}/socialActions/{quote(URN, safe='')}/comments").respond(201, headers={"x-restli-id": "urn:li:comment:1"})

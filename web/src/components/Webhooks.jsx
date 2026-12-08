@@ -1,4 +1,4 @@
-// Settings › Webhooks: send HuhQueue events to Zapier, Make, n8n or your own server (services/webhooks.py).
+// Settings › Webhooks: send HuhbyteAI events to Zapier, Make, n8n or your own server (services/webhooks.py).
 import { Copy, Plus, Send, Trash2, Webhook as WebhookIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { del, get, patch, post } from '../api'
