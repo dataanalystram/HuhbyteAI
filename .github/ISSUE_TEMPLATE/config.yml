@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Docs
+    url: https://huhbyteai.com/docs
+    about: Setup guides, network connections and how every feature works.
+  - name: Questions and ideas (Discussions)
+    url: https://github.com/dataanalystram/HuhbyteAI/discussions
+    about: Ask a question or share what you built.
+  - name: Report a security vulnerability
+    url: https://github.com/dataanalystram/HuhbyteAI/security/advisories/new
+    about: Please report security problems privately, not as an issue.
