@@ -15,7 +15,7 @@ Or with Python 3.10+:
   pip install -r requirements.txt
   python -m huhqueue serve
 Then open http://localhost:8787 and add your own developer keys per network (connect guide: https://huhbyteai.com/docs/connect-integrations).
-Read-only demo with sample data (composer, queue, calendar, bio page): https://huhbyteai.com/demo
+Live demo of the real app with sample data, read-only (composer, queue, calendar, ideas, Research, settings, bio page): https://huhbyteai.com/demo
 
 ## Headless
 - 225 MCP tools and 233 API actions, all generated from one action registry.
