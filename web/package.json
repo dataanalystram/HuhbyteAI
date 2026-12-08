@@ -9,17 +9,17 @@
   },
   "dependencies": {
     "clsx": "^2.1.1",
-    "lucide-react": "^1.61.0",
-    "motion": "^14.6.0",
+    "lucide-react": "^1.88.0",
+    "motion": "^15.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-easy-crop": "^5.5.7",
-    "tailwind-merge": "^3.7.0"
+    "react-easy-crop": "^6.2.5",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.3",
-    "vite": "^8.3.5"
+    "vite": "^8.4.1"
   }
 }
