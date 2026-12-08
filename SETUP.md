@@ -1,10 +1,10 @@
-# HuhQueue setup
+# HuhbyteAI setup
 
-HuhQueue signs in to each network through **your own developer app**. You create the app once,
+HuhbyteAI signs in to each network through **your own developer app**. You create the app once,
 paste its ID and secret into **Settings → App keys** (or the form that appears when you click
 *Connect* on a network that has no keys yet), and click *Connect*. No terminal needed.
 
-In the tables below, `<your-url>` is the address you open HuhQueue on: `http://localhost:8787` (or
+In the tables below, `<your-url>` is the address you open HuhbyteAI on: `http://localhost:8787` (or
 `http://127.0.0.1:8787`) on your own machine, or your https domain on a server. Nothing here depends on any
 particular host.
 
@@ -19,7 +19,7 @@ Register these exactly (copy them from the app: they are shown next to every key
 | X         | `<your-url>/oauth/x/callback` |
 
 The callback base is chosen in this order: `HUHQ_PUBLIC_BASE_URL`, then Settings → Public media URL (or a running
-tunnel), then **the URL you opened HuhQueue on**. So with nothing configured, a local install uses
+tunnel), then **the URL you opened HuhbyteAI on**. So with nothing configured, a local install uses
 `http://localhost:8787/oauth/<network>/callback` and a hosted install uses its own https URL, and that URL is kept
 as the public media base when an owner or admin signs in over https. If the host URL changes, sign in on the new
 URL and re-register the callbacks it shows. You can register the localhost callback and the hosted one in the
@@ -54,7 +54,7 @@ Needs an Instagram **Business or Creator** account. No Facebook Page needed.
 
 1. Go to <https://developers.facebook.com/apps/> → **Create app**.
 2. Use case: **Manage messaging & content on Instagram** (wording may vary: pick the Instagram one).
-   App type *Business* if asked. Name it e.g. "HuhQueue".
+   App type *Business* if asked. Name it e.g. "HuhbyteAI".
 3. In the app: **Instagram → API setup with Instagram login**.
 4. Step "Generate access tokens": click **Add account** and log in as your Instagram account. While the app is in
    development mode, only accounts added here (or as *Instagram testers* under **App roles → Roles →
@@ -64,7 +64,7 @@ Needs an Instagram **Business or Creator** account. No Facebook Page needed.
    Instagram redirect URI above → **Save**.
 6. Copy the **Instagram app ID** and **Instagram app secret** shown at the top of *API setup with Instagram
    login* (not the Facebook App ID on the Basic settings page; they are different numbers).
-7. Open HuhQueue → **Channels → Instagram** (or **Settings → App keys**), paste both, **Save keys**.
+7. Open HuhbyteAI → **Channels → Instagram** (or **Settings → App keys**), paste both, **Save keys**.
 8. Click **Continue to Instagram** → log in as your Instagram account → **Allow**. You land on the channel page with
    profile, followers, the **Sent / History** grid, **Community** and **Insights**.
 9. App settings → **Basic**: add the privacy policy URL (`<public-url>/privacy`). Development mode is
@@ -72,7 +72,7 @@ Needs an Instagram **Business or Creator** account. No Facebook Page needed.
 10. Instagram → **App settings**: paste the *Deauthorize callback URL* and *Data deletion request URL*
     from the table at the top (or copy them from Settings → App keys → Instagram).
 
-Limits HuhQueue enforces: at most **50 API-published posts per channel per rolling 24 hours** (lower if
+Limits HuhbyteAI enforces: at most **50 API-published posts per channel per rolling 24 hours** (lower if
 Meta's `content_publishing_limit` reports a smaller quota; Meta's own number wins when it is higher-used).
 Over the cap a post waits and retries instead of failing. PNG and WebP images are converted to JPEG before
 they go to Instagram (the API only accepts JPEG).
@@ -86,14 +86,14 @@ from step 4's **Generate token** button.
 
 ## 2. YouTube (Google OAuth client)
 
-1. <https://console.cloud.google.com/> → create a project (e.g. "HuhQueue").
+1. <https://console.cloud.google.com/> → create a project (e.g. "HuhbyteAI").
 2. **APIs & Services → Library** → enable **YouTube Data API v3**.
 3. **OAuth consent screen** (Google Auth Platform): User type **External**, app name, your email.
    Scopes: `youtube.upload`, `youtube.readonly`, `youtube.force-ssl`.
    **Audience → Test users** → add the Google account that owns the YouTube channel.
 4. **Credentials → Create credentials → OAuth client ID** → *Web application* →
    **Authorized redirect URIs** → paste the YouTube redirect URI above → Create.
-5. Copy **Client ID** and **Client secret** → HuhQueue **Settings → App keys → YouTube** → Save.
+5. Copy **Client ID** and **Client secret** → HuhbyteAI **Settings → App keys → YouTube** → Save.
 6. **Channels → YouTube → Continue to YouTube** → pick the channel → Allow.
 
 While the project is unverified, Google keeps uploads **private**; testing-mode refresh tokens also expire
@@ -109,7 +109,7 @@ after 7 days (reconnect, or publish the consent screen to "In production").
    - Callback URI / Redirect URL: paste the X redirect URI above
    - Website URL: the public URL
 3. **Keys and tokens → OAuth 2.0 Client ID and Client Secret** → copy both (the secret is shown once).
-4. HuhQueue **Settings → App keys → X** → paste → Save.
+4. HuhbyteAI **Settings → App keys → X** → paste → Save.
 5. **Channels → X → Continue to X** → **Authorize app**.
 
 Scopes: `tweet.read tweet.write users.read media.write offline.access` (PKCE S256). `media.write` is what
@@ -161,7 +161,7 @@ HUHQ_AI_MODEL=nvidia/nemotron-3-ultra-550b-a55b
 HUHQ_AI_API_KEY=nvapi-...
 HUHQ_AI_MAX_TOKENS=8192
 
-# or, on the machine that runs HuhQueue (asks for the key; or --key-env VAR)
+# or, on the machine that runs HuhbyteAI (asks for the key; or --key-env VAR)
 huhqueue ai set --provider gemini --model gemini-2.5-flash
 huhqueue ai test
 ```

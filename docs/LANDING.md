@@ -37,7 +37,7 @@ from `static/landing/` if you want the page to make no third-party requests.
 
 ### Reading the signups
 
-- **Browser:** sign in to HuhQueue as owner or admin, then open `/api/waitlist` or `/api/waitlist?format=csv` (downloads a
+- **Browser:** sign in to HuhbyteAI as owner or admin, then open `/api/waitlist` or `/api/waitlist?format=csv` (downloads a
   spreadsheet).
 - **Terminal** (needs `HUHQ_URL` and an `HUHQ_API_TOKEN` with the `admin` scope):
 

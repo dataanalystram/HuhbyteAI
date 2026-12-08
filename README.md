@@ -88,12 +88,12 @@ Try it with no accounts: `make demo` adds a fake "Demo network" with sample post
 
 Each network signs in through **your own developer app** (free). Create it, paste its ID and secret in
 **Settings → App keys** (or in `.env`), then click **Connect** on the Channels page. The exact redirect URI to
-register is shown next to each key form: it is `<the URL you opened HuhQueue on>/oauth/<network>/callback`.
+register is shown next to each key form: it is `<the URL you opened HuhbyteAI on>/oauth/<network>/callback`.
 
 | Network | Get keys at | Redirect URI on your machine | Notes |
 |---|---|---|---|
 | YouTube | [Google Cloud console](https://console.cloud.google.com/apis/credentials) (OAuth client, *Web application*) | `http://localhost:8787/oauth/youtube/callback` | Uploads stay private until Google verifies your project (`YOUTUBE_VERIFIED=1`). |
-| X | [developer.x.com](https://developer.x.com/en/portal/dashboard) (OAuth 2.0, *Web App*) | `http://127.0.0.1:8787/oauth/x/callback` (open HuhQueue on 127.0.0.1) | X rejects `localhost` callbacks. |
+| X | [developer.x.com](https://developer.x.com/en/portal/dashboard) (OAuth 2.0, *Web App*) | `http://127.0.0.1:8787/oauth/x/callback` (open HuhbyteAI on 127.0.0.1) | X rejects `localhost` callbacks. |
 | LinkedIn | [developer.linkedin.com](https://developer.linkedin.com/) | `http://localhost:8787/oauth/linkedin/callback` | Company pages need a second app (`LINKEDIN_PAGES_ENABLED=1`). |
 | Instagram | [developers.facebook.com](https://developers.facebook.com/apps/) (Instagram API with Instagram Login) | needs https: `https://<public-url>/oauth/instagram/callback` | Instagram also downloads your media from that public URL. |
 | TikTok | [developers.tiktok.com](https://developers.tiktok.com/) (Login Kit + Content Posting API) | needs https: `https://<public-url>/oauth/tiktok/callback` | Posts are private (`SELF_ONLY`) until TikTok audits your app. |
@@ -101,7 +101,7 @@ register is shown next to each key form: it is `<the URL you opened HuhQueue on>
 **Instagram and TikTok need a public https URL**, even on a laptop. Easiest: install
 [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) or
 [ngrok](https://ngrok.com/download) and click **Settings → Start tunnel** (not available inside the Docker image; there,
-run `cloudflared tunnel --url http://localhost:8787` on the host and open HuhQueue on the printed https URL).
+run `cloudflared tunnel --url http://localhost:8787` on the host and open HuhbyteAI on the printed https URL).
 A cloudflared quick-tunnel URL changes on every start; ngrok's free static domain or your own domain (below) does not,
 so you register the callback once. One developer app can hold both the localhost and the https callback.
 
@@ -193,7 +193,7 @@ register more through the `huhqueue.connectors` entry-point group. Facebook Page
 
 ## Open-source credits
 
-HuhQueue's UI is built on these projects. Thank you to their authors.
+HuhbyteAI's UI is built on these projects. Thank you to their authors.
 
 | Project | Used for | Licence |
 |---|---|---|

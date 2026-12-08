@@ -29,7 +29,7 @@ comment text (a test asserts this).
 |---|---|
 | Server env (`.env`) | `INSTAGRAM_WEBHOOK_VERIFY_TOKEN=<long random string>` (`python -c "import secrets; print(secrets.token_hex(32))"`) |
 | App secret | `INSTAGRAM_APP_SECRET`, or Settings › App keys › Instagram (the saved value wins) |
-| A proxy or login in front of HuhQueue | must let `/webhooks` through without a login or bot challenge, because Meta's servers call it |
+| A proxy or login in front of HuhbyteAI | must let `/webhooks` through without a login or bot challenge, because Meta's servers call it |
 | Meta app | Instagram › API setup with Instagram login › 3. Configure webhooks: callback URL above, verify token = the env value, **Verify and save**, subscribe to `comments` and `mentions`; step 2: **Webhook Subscription** on for the account |
 
 Nothing secret is committed: the env value lives only on the server.
