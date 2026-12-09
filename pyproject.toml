@@ -38,7 +38,7 @@ huhbyte = "huhqueue.cli:main"
 include = ["huhqueue*"]
 
 [tool.setuptools.package-data]
-huhqueue = ["static/*", "static/app/*", "static/app/assets/*", "static/bio/*", "static/bio/icons/*", "static/landing/*", "static/landing/img/*", "migrations/*.sql", "docs_user/*.md", "docs_user/img/*"]
+huhqueue = ["static/*", "static/app/*", "static/app/assets/*", "static/bio/*", "static/bio/fonts/*", "static/bio/icons/*", "static/landing/*", "static/landing/img/*", "migrations/*.sql", "docs_user/*.md", "docs_user/img/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
