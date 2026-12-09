@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "huhqueue"
 version = "0.1.0"
 description = "HuhbyteAI - a free, open-source, self-hosted social media scheduler and link-in-bio (Buffer + Linktree alternative) for Instagram, YouTube, X, TikTok and LinkedIn, with teams and an agent API (REST, MCP, CLI)."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 dependencies = [
   "fastapi>=0.110",
