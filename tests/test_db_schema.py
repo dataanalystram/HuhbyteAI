@@ -151,9 +151,12 @@ def test_upgraded_demo_db_serves_the_app(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(not __import__("shutil").which("ffmpeg"), reason="demo_seed makes its demo clips with ffmpeg")
 def test_demo_seed_runs_on_new_schema(tmp_path):
+    import os
     import subprocess
     import sys
-    env = {"HUHQ_DATA_DIR": str(tmp_path), "HUHQ_ENABLE_FAKE": "1", "PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT)}
+    # the real PATH: the skipif above found ffmpeg on it (Homebrew installs it in /opt/homebrew/bin, not /usr/bin)
+    env = {"HUHQ_DATA_DIR": str(tmp_path), "HUHQ_ENABLE_FAKE": "1", "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+           "PYTHONPATH": str(ROOT)}
     r = subprocess.run([sys.executable, "-W", "ignore", str(ROOT / "scripts" / "demo_seed.py")], env=env,
                        capture_output=True, text=True, timeout=300)
     if "died with <Signals.SIGKILL" in r.stderr:   # ffmpeg killed by the sandbox's memory limit, not a schema problem
