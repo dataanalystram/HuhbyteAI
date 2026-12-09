@@ -17,11 +17,10 @@ import hashlib
 import hmac
 import json
 import secrets
-from datetime import datetime
 
 from sqlalchemy import select
 
-from ..models import KV, Channel
+from ..models import KV, Channel, utcnow
 from .events import record
 
 
@@ -95,7 +94,7 @@ def data_deletion(core, signed_request: str, base_url: str) -> dict:
             s.delete(ch)  # cascades tokens (stored on the row), slots, posts, comments
         s.add(KV(key=f"datadel:{code}", value={
             "status": "complete", "channels_deleted": len(names),
-            "requested_at": datetime.utcnow().isoformat() + "Z", "completed_at": datetime.utcnow().isoformat() + "Z"}))
+            "requested_at": utcnow().isoformat() + "Z", "completed_at": utcnow().isoformat() + "Z"}))
         record(core, s, f"Meta data-deletion request {code}: removed {len(names)} Instagram channel(s)",
                level="warning", kind="data_deletion", notify=True)
     return {"url": f"{base_url.rstrip('/')}/data-deletion/{code}", "confirmation_code": code}

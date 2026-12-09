@@ -294,7 +294,7 @@ def token_expired_message(core, raw: str) -> str | None:
     h = hashlib.sha256(raw.encode()).hexdigest()
     with core.db.session() as s:
         row = s.query(ApiToken).filter_by(token_hash=h).first()
-        if row and row.expires_at and row.expires_at < datetime.utcnow():
+        if row and row.expires_at and row.expires_at < utcnow():
             return f"Token '{row.name}' expired on {row.expires_at:%d %b %Y %H:%M} UTC - create a new one in Settings › API"
     return None
 

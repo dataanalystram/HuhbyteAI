@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from ..models import KV, Channel, Comment, PostTarget
+from ..models import KV, Channel, Comment, PostTarget, utcnow
 from .events import record
 
 STATE_KEY = "digest.state"
@@ -20,7 +20,7 @@ def _local(core, now: datetime) -> datetime:
 
 
 def run_due(core, now: datetime | None = None) -> dict:
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     local = _local(core, now)
     today = local.date().isoformat()
     recap_at = core.prefs().get("recap_time") or "08:00"

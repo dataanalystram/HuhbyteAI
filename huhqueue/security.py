@@ -7,7 +7,6 @@ import logging
 import re
 import secrets
 import time
-from datetime import datetime
 
 from sqlalchemy import select
 
@@ -276,9 +275,9 @@ class Auth:
         with self.core.db.session() as s:
             row = s.query(ApiToken).filter_by(token_hash=h).first()
             if row:
-                if row.expires_at and row.expires_at < datetime.utcnow():
+                if row.expires_at and row.expires_at < utcnow():
                     return None
-                row.last_used_at = datetime.utcnow()
+                row.last_used_at = utcnow()
                 info = TokenInfo(id=row.id, name=row.name, scopes=list(row.scopes or []), tools=list(row.tools or []),
                                  require_approval=bool(row.require_approval), rate_per_min=row.rate_per_min or 60,
                                  max_public_per_day=int(row.max_public_per_day or 0),

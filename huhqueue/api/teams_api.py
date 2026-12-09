@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
@@ -16,7 +15,7 @@ from sqlalchemy import select
 from .. import actions as reg
 from .. import teams
 from ..actions import B, O, S, SA, Action
-from ..models import Channel, User, UserSession
+from ..models import Channel, User, UserSession, utcnow
 from ..security import CSRF_COOKIE, SESSION_COOKIE, verify_password
 
 MAX_EXPORT_ROWS = 20000
@@ -341,7 +340,7 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
         (never their tokens), posts and ideas. No password hashes, tokens, app keys or 2FA secrets are included."""
         from ..models import KV, Idea, Post
         who = me(request)
-        out = {"kind": "huhqueue.export", "version": 1, "exported_at": datetime.utcnow().isoformat() + "Z"}
+        out = {"kind": "huhqueue.export", "version": 1, "exported_at": utcnow().isoformat() + "Z"}
         with core.db.session() as s:
             u = s.get(User, who.id)
             out["account"] = teams.member_dict(u)
@@ -364,7 +363,7 @@ def add_team_routes(app: FastAPI, core, auth, set_session) -> None:
                                 for p in s.scalars(select(Post).order_by(Post.created_at.desc()).limit(MAX_EXPORT_ROWS))]
                 out["ideas"] = [{"id": i.id, "title": i.title, "body": i.body, "column": i.column, "tags": i.tags or []} for i in s.scalars(select(Idea).limit(MAX_EXPORT_ROWS))]
         body = json.dumps(out, indent=2, default=str)
-        name = f"huhqueue-export-{datetime.utcnow():%Y%m%d}.json"
+        name = f"huhqueue-export-{utcnow():%Y%m%d}.json"
         return Response(body, media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.post("/api/account/delete", tags=["account"])

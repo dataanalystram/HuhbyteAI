@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timedelta
+from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 from sqlalchemy import delete, select
 
 from ..connectors import ConnectorError
-from ..models import Channel, OAuthState
+from ..models import Channel, OAuthState, utcnow
 from . import scheduling
 from .events import record
 
@@ -26,7 +26,7 @@ def start(core, provider: str, origin: str = "") -> dict:
     redirect = core.redirect_uri(provider, origin)
     url = conn.authorize_url(state, redirect, verifier)
     with core.db.session() as s:
-        s.execute(delete(OAuthState).where(OAuthState.created_at < datetime.utcnow() - STATE_TTL))
+        s.execute(delete(OAuthState).where(OAuthState.created_at < utcnow() - STATE_TTL))
         s.add(OAuthState(state=state, provider=provider, code_verifier=verifier, redirect_uri=redirect))
     return {"url": url, "redirect_uri": redirect, "state": state}
 
@@ -40,7 +40,7 @@ def complete(core, provider: str, code: str | None, state: str | None, error: st
         row = s.get(OAuthState, state)
         if not row or row.provider != provider:
             raise OAuthFailure("Unknown or reused login attempt (state mismatch) - start Connect again")
-        fresh = datetime.utcnow() - row.created_at <= STATE_TTL
+        fresh = utcnow() - row.created_at <= STATE_TTL
         verifier, redirect = row.code_verifier, row.redirect_uri
         s.delete(row)  # one-time use
     if not fresh:
@@ -92,7 +92,7 @@ def upsert_channel(core, provider: str, bundle, profile) -> str:
             s.add(ch)
         ch.username, ch.display_name, ch.avatar_url = profile.username, profile.display_name, profile.avatar_url
         ch.meta = {**(ch.meta or {}), **{k: v for k, v in (profile.meta or {}).items() if v is not None},
-                   "profile_synced_at": datetime.utcnow().isoformat()}
+                   "profile_synced_at": utcnow().isoformat()}
         ch.status, ch.status_detail = "active", ""
         core.store_tokens(ch, bundle)
         s.flush()
@@ -127,4 +127,4 @@ def refresh_profile(core, channel_id: str) -> None:
             ch.username = prof.username or ch.username
             ch.display_name, ch.avatar_url = prof.display_name, prof.avatar_url
             ch.meta = {**(ch.meta or {}), **{k: v for k, v in (prof.meta or {}).items() if v is not None},
-                       "profile_synced_at": datetime.utcnow().isoformat()}
+                       "profile_synced_at": utcnow().isoformat()}
