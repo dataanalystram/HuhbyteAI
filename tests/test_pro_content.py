@@ -127,3 +127,17 @@ def test_report_markdown_matches_kpis(api, core, channel):
             s.add(PostTarget(post_id=p.id, channel_id=channel["id"], status="sent", published_at=datetime.utcnow() - timedelta(days=days), insights={"views": views}))
     md = api.get("/api/reports/report.md?days=30").text
     assert "| Views | 150 | 30 | +400.0% |" in md and "| Posts | 2 | 1 | +100.0% |" in md
+
+
+def test_ahash_avoids_pillow_apis_removed_in_pillow_14(tmp_path):
+    """Image.getdata() is removed in Pillow 14 (2027-10-15); the hash value itself must not change."""
+    import warnings
+
+    from PIL import Image
+
+    from huhqueue.api.pro_content import ahash
+    p = tmp_path / "gradient.png"
+    Image.linear_gradient("L").save(p)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        assert ahash(p) == "00000000ffffffff"
