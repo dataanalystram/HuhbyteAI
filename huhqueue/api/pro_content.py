@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import Text, cast, func, or_, select
 
 from .. import actions as reg
 from ..actions import B, I, S, WHEN, Action
@@ -131,10 +131,10 @@ def hamming(a: str, b: str) -> int:
 
 def media_usage(s, mid: str) -> dict:
     like = f'%"{mid}"%'
-    posts = [p for p in s.scalars(select(Post).where(Post.media_ids.like(like)))]
-    over = [t for t in s.scalars(select(PostTarget).where(or_(PostTarget.media_override.like(like),
-                                                              PostTarget.options.like(like))))]   # thread parts, thumbnails
-    ideas = [i for i in s.scalars(select(Idea).where(Idea.media_ids.like(like)))]
+    posts = [p for p in s.scalars(select(Post).where(cast(Post.media_ids, Text).like(like)))]
+    over = [t for t in s.scalars(select(PostTarget).where(or_(cast(PostTarget.media_override, Text).like(like),
+                                                              cast(PostTarget.options, Text).like(like))))]   # thread parts, thumbnails
+    ideas = [i for i in s.scalars(select(Idea).where(cast(Idea.media_ids, Text).like(like)))]
     targets = {t.id: t for p in posts for t in p.targets if t.media_override is None} | {t.id: t for t in over}
     return {"uses": len(targets) + len(ideas), "posts": [{"id": t.id, "status": t.status, "channel_id": t.channel_id,
                                                          "caption": (t.caption or "")[:80]} for t in targets.values()],
@@ -362,11 +362,11 @@ def add_content_routes(app: FastAPI, core) -> None:
             qry = select(Media).where(Media.deleted_at.is_(None))
             if q:
                 qry = qry.where(or_(Media.filename.ilike(f"%{q}%"), Media.title.ilike(f"%{q}%"), Media.alt_text.ilike(f"%{q}%"),
-                                    Media.tags.like(f"%{q}%")))
+                                    cast(Media.tags, Text).like(f"%{q}%")))
             if folder is not None and folder != "*":
                 qry = qry.where(Media.folder == folder)
             if tag:
-                qry = qry.where(Media.tags.like(f'%"{tag}"%'))
+                qry = qry.where(cast(Media.tags, Text).like(f'%"{tag}"%'))
             if kind:
                 qry = qry.where(Media.kind == kind)
             rows = list(s.scalars(qry.order_by(Media.created_at.desc()).limit(min(limit, 2000))))
