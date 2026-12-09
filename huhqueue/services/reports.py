@@ -14,14 +14,14 @@ import os
 import re
 import smtplib
 import ssl
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
-from ..models import KV, Channel, PostTarget
+from ..models import KV, Channel, PostTarget, utcnow
 from . import analytics as an
 from . import posts as posts_svc
 from .pdf import PDF, fit, wrap
@@ -131,7 +131,7 @@ def report_data(core, days="30", start=None, end=None, channel_id=None, tag=None
             "hashtags": an.hashtags(core, cur), "campaigns": an.campaigns(cur),
             "filters": {"channel_id": channel_id or "", "tag": tag or "", "campaign": campaign or "", "format": fmt or ""},
             "sections": an.parse_sections(sections),
-            "generated_at": posts_svc.iso(datetime.utcnow()), "timezone": prefs.get("timezone")}
+            "generated_at": posts_svc.iso(utcnow()), "timezone": prefs.get("timezone")}
 
 
 # ------------------------------------------------------------------------------------------------- PDF
@@ -529,7 +529,7 @@ def archive_dir(core) -> Path:
 
 
 def save_to_archive(core, data: dict, pdf: bytes) -> str:
-    stamp = datetime.utcnow().strftime("%H%M%S%f")[:9]
+    stamp = utcnow().strftime("%H%M%S%f")[:9]
     path = archive_dir(core) / filename(data).replace(".pdf", f"-{stamp}.pdf")
     path.write_bytes(pdf)
     return path.name
@@ -539,7 +539,7 @@ def list_archive(core) -> list[dict]:
     out = []
     for p in sorted(archive_dir(core).glob("*.pdf"), key=lambda x: x.stat().st_mtime, reverse=True)[:100]:
         st = p.stat()
-        out.append({"name": p.name, "size": st.st_size, "created_at": posts_svc.iso(datetime.utcfromtimestamp(st.st_mtime)),
+        out.append({"name": p.name, "size": st.st_size, "created_at": posts_svc.iso(datetime.fromtimestamp(st.st_mtime, timezone.utc).replace(tzinfo=None)),
                     "url": f"/api/reports/archive/{p.name}"})
     return out
 
@@ -612,7 +612,7 @@ def next_run(sch: dict, now: datetime) -> datetime:
 
 
 def set_schedule(core, changes: dict, now: datetime | None = None) -> dict:
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     cur = get_schedule(core)
     sch = {k: cur.get(k) for k in DEFAULT_SCHEDULE}
     if "enabled" in changes:
@@ -691,7 +691,7 @@ def generate(core, days="7", start=None, end=None, channel_id=None, email_to: li
 
 def run_due(core, now: datetime | None = None) -> int:
     """Called by the worker every tick: generate the weekly report when it is due."""
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     sch = get_schedule(core)
     if not sch.get("enabled"):
         return 0

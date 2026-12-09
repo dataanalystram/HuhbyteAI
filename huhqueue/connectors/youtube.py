@@ -22,6 +22,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from ..models import utcnow
 from .base import (http_errors, ConnectorError, AuthError, BrandRules, ChannelAuth, Connector, Issue, MediaItem, NotConfigured,
                    PermanentError, Profile, PublishContext, PublishOutcome, RetryableError, TokenBundle,
                    count_hashtags, safe_ext_id)
@@ -132,7 +133,7 @@ class YouTubeConnector(Connector):
             raise RetryableError(f"Network error: {e}") from e
         d = self._handle(r)
         return TokenBundle(access_token=d["access_token"], refresh_token=d.get("refresh_token"),
-                           expires_at=datetime.utcnow() + timedelta(seconds=int(d.get("expires_in", 3600))),
+                           expires_at=utcnow() + timedelta(seconds=int(d.get("expires_in", 3600))),
                            scopes=d.get("scope", ""))
 
     def exchange_code(self, code: str, redirect_uri: str, code_verifier: str = "") -> tuple[TokenBundle, Profile]:

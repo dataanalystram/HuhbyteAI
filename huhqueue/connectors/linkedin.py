@@ -34,6 +34,7 @@ from urllib.parse import quote, urlencode, urljoin
 
 import httpx
 
+from ..models import utcnow
 from .base import (http_errors, nothing_sent, Unconfirmed, ConnectorError, AuthError, BrandRules, ChannelAuth, Connector, Issue, MediaItem, NotConfigured,
                    PermanentError, Profile, PublishContext, PublishOutcome, RetryableError, TokenBundle,
                    count_hashtags)
@@ -78,7 +79,7 @@ def first_url(text: str) -> str:
 
 
 def _utcnow() -> datetime:
-    return datetime.utcnow()
+    return utcnow()
 
 
 class LinkedInConnector(Connector):

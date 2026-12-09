@@ -25,7 +25,7 @@ from sqlalchemy import func, or_, select, update
 
 from .connectors import AuthError, ConnectorError, PermanentError, PublishContext, RetryableError, Unconfirmed
 from .connectors.base import thread_parts
-from .models import Channel, Media, PostTarget, PublishAttempt
+from .models import Channel, Media, PostTarget, PublishAttempt, utcnow
 from .security import redact
 from .services import community, scheduling
 from .services import media as media_svc
@@ -41,10 +41,6 @@ STALE_SENDING = timedelta(minutes=20)
 INSIGHTS_EVERY = timedelta(hours=6)
 INSIGHTS_WINDOW = timedelta(days=30)
 COMMENTS_EVERY = timedelta(minutes=15)
-
-
-def utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 def backoff(attempt: int, retry_after: int | None = None) -> int:
@@ -329,7 +325,7 @@ class Worker:
     def recent_publishes(self, s, channel_id: str, exclude_id: str = "") -> int:
         """Posts sent on this channel in the rolling last 24 hours (for per-network publish caps)."""
         from sqlalchemy import func
-        since = datetime.utcnow() - timedelta(hours=24)
+        since = utcnow() - timedelta(hours=24)
         q = select(func.count()).select_from(PostTarget).where(
             PostTarget.channel_id == channel_id, PostTarget.status == "sent", PostTarget.published_at >= since,
             PostTarget.id != exclude_id)

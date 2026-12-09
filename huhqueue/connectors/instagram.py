@@ -24,6 +24,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from ..models import utcnow
 from .base import (http_errors, AuthError, BrandRules, ChannelAuth, Connector, Issue, MediaItem,
                    NotConfigured, PermanentError, Profile, PublishContext, PublishOutcome,
                    RetryableError, TokenBundle, count_hashtags, count_mentions, safe_ext_id, text_heavy, utf16_len)
@@ -46,7 +47,7 @@ MEDIA_FETCH_HINT = ("Instagram could not download the media. Make sure the publi
 
 
 def _utcnow() -> datetime:
-    return datetime.utcnow()
+    return utcnow()
 
 
 class InstagramConnector(Connector):

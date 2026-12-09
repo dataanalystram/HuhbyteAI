@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import select
 
-from ..models import Channel, Event, PostTarget, Webhook, WebhookDelivery, new_id
+from ..models import Channel, Event, PostTarget, Webhook, WebhookDelivery, new_id, utcnow
 
 log = logging.getLogger("huhqueue.webhooks")
 
@@ -44,10 +44,6 @@ BATCH = 50
 
 class WebhookError(ValueError):
     pass
-
-
-def utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 def check_url(url: str) -> str:

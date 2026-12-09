@@ -3,12 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from datetime import datetime
 
 from sqlalchemy import select
 
 from ..connectors import ConnectorError
-from ..models import Channel, Comment
+from ..models import Channel, Comment, utcnow
 from . import inbox
 from .events import record
 
@@ -65,7 +64,7 @@ def sync_channel(core, channel_id: str) -> int:
                       "at", "like_count", "is_own"):
                 setattr(c, k, r.get(k) if r.get(k) is not None else getattr(c, k))
             c.kind = r.get("kind") or c.kind or "comment"
-            c.synced_at = datetime.utcnow()
+            c.synced_at = utcnow()
             inbox.enrich(c)
             if c.external_id in replied_parents and c.status == "open":
                 c.status = "replied"
@@ -89,13 +88,13 @@ def reply(core, comment_id: str, text: str) -> dict:
         conn = core.connector(ch.provider)
         target = c.parent_external_id or c.external_id  # IG/YT reply to the thread's top comment
         ext = conn.reply_comment(core.channel_auth(ch), target, text.strip(), c.media_external_id)
-        mine = Comment(channel_id=ch.id, external_id=ext or f"local-{datetime.utcnow().timestamp()}",
+        mine = Comment(channel_id=ch.id, external_id=ext or f"local-{utcnow().timestamp()}",
                        parent_external_id=target, media_external_id=c.media_external_id,
                        media_permalink=c.media_permalink, media_caption=c.media_caption, author=ch.username,
-                       text=text.strip(), at=datetime.utcnow(), is_own=True, status="replied")
+                       text=text.strip(), at=utcnow(), is_own=True, status="replied")
         s.add(mine)
         c.status = "replied"
-        c.read_at = c.read_at or datetime.utcnow()
+        c.read_at = c.read_at or utcnow()
         record(core, s, f"Replied to @{c.author} on {ch.provider}", channel_id=ch.id)
         return serialize(c, ch)
 
@@ -134,7 +133,7 @@ def sync_mentions(core, channel_id: str) -> int:
             for k in ("media_external_id", "media_permalink", "media_caption", "author", "text", "at", "like_count"):
                 if r.get(k) is not None:
                     setattr(c, k, r[k])
-            c.kind, c.is_own, c.synced_at = "mention", False, datetime.utcnow()
+            c.kind, c.is_own, c.synced_at = "mention", False, utcnow()
             inbox.enrich(c)
         return n
 

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 
 import httpx
 
@@ -10,7 +9,7 @@ from .config import Settings, load_settings
 from .connectors import Connector, discover
 from .crypto import TokenCipher
 from .db import Database
-from .models import KV, Channel
+from .models import KV, Channel, utcnow
 
 log = logging.getLogger("huhqueue")
 
@@ -45,10 +44,6 @@ APP_KEY_FIELDS: dict[str, list[tuple[str, str, bool]]] = {
 }
 # Keys for integrations that are not networks (no OAuth redirect): provider -> display name
 INTEGRATIONS = {"unsplash": "Unsplash", "monid": "Monid"}
-
-
-def utcnow() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class Core:

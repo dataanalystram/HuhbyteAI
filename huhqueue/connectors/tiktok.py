@@ -25,6 +25,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from ..models import utcnow
 from .base import (http_errors, nothing_sent, Unconfirmed, ConnectorError, AuthError, BrandRules, ChannelAuth, Connector, Issue, MediaItem,
                    NotConfigured, PermanentError, Profile, PublishContext, PublishOutcome,
                    RetryableError, TokenBundle, count_hashtags, utf16_len)
@@ -123,7 +124,7 @@ class TikTokConnector(Connector):
         except httpx.HTTPError as e:
             raise RetryableError(f"Network error: {e}") from e
         d = self._handle(r)
-        now = datetime.utcnow()
+        now = utcnow()
         return TokenBundle(
             access_token=d["access_token"], refresh_token=d.get("refresh_token"),
             expires_at=now + timedelta(seconds=int(d.get("expires_in", 86400))),
@@ -156,8 +157,8 @@ class TikTokConnector(Connector):
     def connect_with_token(self, access_token: str, extra: dict | None = None) -> tuple[TokenBundle, Profile]:
         extra = extra or {}
         bundle = TokenBundle(access_token=access_token, refresh_token=extra.get("refresh_token") or None,
-                             expires_at=datetime.utcnow() + timedelta(seconds=int(extra.get("expires_in") or 86400)),
-                             refresh_expires_at=datetime.utcnow() + timedelta(days=365) if extra.get("refresh_token") else None,
+                             expires_at=utcnow() + timedelta(seconds=int(extra.get("expires_in") or 86400)),
+                             refresh_expires_at=utcnow() + timedelta(days=365) if extra.get("refresh_token") else None,
                              scopes=self.settings.tiktok_scopes)
         return bundle, self._profile(access_token, "")
 

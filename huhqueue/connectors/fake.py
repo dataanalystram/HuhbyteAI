@@ -10,6 +10,7 @@ from __future__ import annotations
 import secrets
 from datetime import datetime, timedelta
 
+from ..models import utcnow
 from .base import (AuthError, BrandRules, ChannelAuth, Connector, Issue, MediaItem, PermanentError,
                    Profile, PublishContext, PublishOutcome, RetryableError, TokenBundle, count_hashtags,
                    thread_parts, utf16_len)
@@ -39,7 +40,7 @@ class FakeConnector(Connector):
     def connect_with_token(self, access_token, extra=None):
         handle = (extra or {}).get("username") or "demo_" + access_token[-4:]
         return (TokenBundle(access_token=access_token, refresh_token="fake-refresh",
-                            expires_at=datetime.utcnow() + timedelta(days=60)),
+                            expires_at=utcnow() + timedelta(days=60)),
                 Profile(external_id="fake-" + handle, username=handle, display_name=handle.title(),
                         meta={"followers_count": 1234, "media_count": 56, "account_type": "Demo creator"}))
 
@@ -48,7 +49,7 @@ class FakeConnector(Connector):
                        meta={"followers_count": 1240, "media_count": 57, "account_type": "Demo creator"})
 
     def list_comments(self, auth, limit_media=10):
-        now = datetime.utcnow()
+        now = utcnow()
         return [
             {"external_id": "c1", "parent_external_id": None, "media_external_id": "m1",
              "media_permalink": "https://example.invalid/p/m1", "media_caption": "Demo post about GPT news",
@@ -61,7 +62,7 @@ class FakeConnector(Connector):
         ]
 
     def list_mentions(self, auth, limit=25):
-        now = datetime.utcnow()
+        now = utcnow()
         return [{"external_id": "tag-m77", "parent_external_id": None, "media_external_id": "m77",
                  "media_permalink": "https://example.invalid/p/m77", "media_caption": "Loved this breakdown by @huhbyte",
                  "author": "tech_reviewer", "text": "Loved this breakdown by @huhbyte", "at": now - timedelta(hours=3),
@@ -93,7 +94,7 @@ class FakeConnector(Connector):
 
     def refresh(self, auth: ChannelAuth):
         return TokenBundle(access_token=(auth.access_token or "fake") + "-r", refresh_token="fake-refresh",
-                           expires_at=datetime.utcnow() + timedelta(days=60))
+                           expires_at=utcnow() + timedelta(days=60))
 
     def account_info(self, auth):
         return {"note": "Demo network - nothing leaves your laptop."}

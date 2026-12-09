@@ -24,6 +24,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from ..models import utcnow
 from .base import (THREAD_MAX_PARTS, http_errors, nothing_sent, Unconfirmed, ConnectorError, AuthError, BrandRules, ChannelAuth, Connector, Issue, MediaItem, NotConfigured,
                    PermanentError, Profile, PublishContext, PublishOutcome, RetryableError, TokenBundle,
                    count_hashtags, thread_parts)
@@ -59,7 +60,7 @@ def weighted_len(text: str) -> int:
 
 
 def _utcnow() -> datetime:
-    return datetime.utcnow()
+    return utcnow()
 
 
 class XConnector(Connector):

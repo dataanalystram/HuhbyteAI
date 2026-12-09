@@ -8,14 +8,14 @@ from __future__ import annotations
 import os
 import shutil
 import sys
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 from huhqueue.core import Core  # noqa: E402
-from huhqueue.models import Channel, Comment, Idea, Post, PostTarget  # noqa: E402
+from huhqueue.models import Channel, Comment, Idea, Post, PostTarget, utcnow  # noqa: E402
 from huhqueue.services import media as media_svc  # noqa: E402
 from huhqueue.services import posts as posts_svc  # noqa: E402
 from huhqueue.services import scheduling  # noqa: E402
@@ -76,7 +76,7 @@ def _save(core, img, name):
 
 def main():
     core = Core()
-    now = datetime.utcnow()
+    now = utcnow()
     with core.db.session() as s:
         if s.query(Channel).count():
             print("already seeded")
