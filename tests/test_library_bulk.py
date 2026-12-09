@@ -198,3 +198,16 @@ def test_stale_download_zips_are_swept(core):
     t = utcnow().timestamp() - 7200
     os.utime(old, (t, t))
     assert sweep_zips(core, utcnow()) == 1 and not old.exists() and new.exists()
+
+
+def test_json_column_searches_raise_no_sqlalchemy_deprecation(api, tmp_path):
+    """LIKE on a JSON-typed column is deprecated in SQLAlchemy and will raise InvalidRequestError: cast to text first."""
+    import warnings
+
+    from sqlalchemy.exc import SADeprecationWarning
+    m = upload(api, make_image(tmp_path / "a.png"))[0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", SADeprecationWarning)
+        assert api.get(f"/api/media/{m['id']}/usage").status_code == 200    # Post/Idea.media_ids, PostTarget JSON
+        assert api.get("/api/media", params={"q": "a", "tag": "x"}).status_code == 200    # Media.tags
+        assert api.get("/api/posts", params={"tag": "x"}).status_code == 200    # Post.tags

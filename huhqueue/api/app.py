@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, or_, select
+from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from .. import __version__
@@ -883,7 +883,7 @@ def create_app(core: Core | None = None, start_worker: bool = True) -> FastAPI:
                 qry = qry.where(or_(PostTarget.scheduled_at < e, PostTarget.published_at < e))
             # every filter runs in SQL (or as an id pre-filter) BEFORE the LIMIT, so no matching row is silently dropped
             if tag:
-                qry = qry.where(or_(*[Post.tags.like(f'%{json.dumps(x.strip())}%') for x in tag.split(",") if x.strip()]))
+                qry = qry.where(or_(*[cast(Post.tags, Text).like(f'%{json.dumps(x.strip())}%') for x in tag.split(",") if x.strip()]))
             if q:
                 like = f"%{q}%"
                 qry = qry.where(or_(func.coalesce(PostTarget.caption_override, Post.caption).ilike(like), Post.note.ilike(like)))
