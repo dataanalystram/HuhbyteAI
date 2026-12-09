@@ -120,7 +120,7 @@ def ahash(path) -> str:
     """64-bit average hash (near-duplicate detection survives resizing / recompression)."""
     from PIL import Image
     with Image.open(path) as im:
-        px = list(im.convert("L").resize((8, 8)).getdata())
+        px = list(im.convert("L").resize((8, 8)).tobytes())   # mode L: one byte per pixel (getdata() goes in Pillow 14)
     avg = sum(px) / 64
     return f"{int(''.join('1' if p >= avg else '0' for p in px), 2):016x}"
 
