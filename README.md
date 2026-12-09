@@ -72,6 +72,10 @@ git clone https://github.com/dataanalystram/HuhbyteAI && cd HuhbyteAI && make ru
 `make run` needs Python 3.10+ (no Node: the built UI is committed). It creates `.venv`, installs, copies `.env.example`
 to `.env` and starts the app. No make? `python3 -m venv .venv && . .venv/bin/activate && pip install -e . && huhqueue serve`
 
+On a Mac, clone outside folders that iCloud Drive syncs (Desktop and Documents, when "Desktop & Documents Folders" is
+on). iCloud marks `.venv` as hidden, Python 3.13+ then skips the install's `.pth` file, and `huhqueue` stops with
+`No module named 'huhqueue'`. Already there? Move the folder, delete `.venv` and run `make run` again.
+
 Open **http://localhost:8787** and choose a password (that first account is the Owner). Data lives in `./data`
 (or the `huhqueue-data` Docker volume); the encryption key for stored tokens is generated there on first run, so back
 up that folder or volume.
